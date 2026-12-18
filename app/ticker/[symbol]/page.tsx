@@ -1,17 +1,72 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { TICKER_DATA, CommentItem, formatReturnRate } from '@/data/tickers';
+import { TICKER_DATA, TICKER_CATALOG, CommentItem, formatReturnRate, type TickerItem } from '@/data/tickers';
+import AuthButton from '@/app/components/AuthButton';
+import { fetchQuoteStatus, formatChangeRate, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
 
 export default function TickerDetailPage() {
   const params = useParams<{ symbol: string }>();
   const symbolParam = decodeURIComponent(params.symbol ?? '');
 
-  const ticker =
-    TICKER_DATA.find((t) => t.symbol.toLowerCase() === symbolParam.toLowerCase()) ??
-    TICKER_DATA[0];
+  const ticker: TickerItem = (() => {
+    const found = TICKER_DATA.find((t) => t.symbol.toLowerCase() === symbolParam.toLowerCase());
+    if (found) return found;
+
+    const catalog = TICKER_CATALOG.find((t) => t.symbol.toLowerCase() === symbolParam.toLowerCase());
+    if (catalog) {
+      return {
+        symbol: catalog.symbol,
+        name: catalog.name,
+        market: catalog.market,
+        price: '-',
+        changeRate: '0.00%',
+        isPositive: true,
+        aiHeadline: `${catalog.name} 실시간 시세를 불러오는 중입니다.`,
+        aiSummary: 'KIS 실시간 시세 연동 데이터가 수신되면 현재가/등락률이 자동으로 반영됩니다.',
+        avgHolderReturn: 0,
+        returnBuckets: [
+          { label: '+10% 이상', percentage: 25, minRate: 10, maxRate: 999 },
+          { label: '0% ~ +10%', percentage: 25, minRate: 0, maxRate: 10 },
+          { label: '-15% ~ 0%', percentage: 25, minRate: -15, maxRate: 0 },
+          { label: '-15% 이하', percentage: 25, minRate: -999, maxRate: -15 },
+        ],
+        updatedAtKst: '-',
+        comments: [
+          {
+            id: `c-${catalog.symbol}-1`,
+            author: 'TickerNet 🧚 AI',
+            role: '🧚 AI 브리핑',
+            returnRate: null,
+            content: `[1초 요약] ${catalog.name}(${catalog.symbol}) 상세 페이지입니다. 실시간 현재가가 수신되면 자동으로 표시됩니다.`,
+            createdAtKst: '-',
+          },
+        ],
+      };
+    }
+
+    return {
+      symbol: symbolParam || 'UNKNOWN',
+      name: symbolParam || '알 수 없는 종목',
+      market: 'KOSPI',
+      price: '-',
+      changeRate: '0.00%',
+      isPositive: true,
+      aiHeadline: '종목 정보를 찾을 수 없습니다.',
+      aiSummary: '검색 추천 목록에서 종목을 선택해 주세요.',
+      avgHolderReturn: 0,
+      returnBuckets: [
+        { label: '+10% 이상', percentage: 25, minRate: 10, maxRate: 999 },
+        { label: '0% ~ +10%', percentage: 25, minRate: 0, maxRate: 10 },
+        { label: '-15% ~ 0%', percentage: 25, minRate: -15, maxRate: 0 },
+        { label: '-15% 이하', percentage: 25, minRate: -999, maxRate: -15 },
+      ],
+      updatedAtKst: '-',
+      comments: [],
+    };
+  })();
 
   // 1단계 수익률 자가 입력 상태
   const [returnInput, setReturnInput] = useState('-30');
@@ -21,6 +76,96 @@ export default function TickerDetailPage() {
   const [comments, setComments] = useState<CommentItem[]>(ticker.comments);
   const [question, setQuestion] = useState('');
   const [isAnswering, setIsAnswering] = useState(false);
+
+  const [livePrice, setLivePrice] = useState<string | null>(null);
+  const [liveChangeRate, setLiveChangeRate] = useState<string | null>(null);
+  const [liveIsPositive, setLiveIsPositive] = useState<boolean | null>(null);
+  const livePriceRef = useRef<string | null>(null);
+  const liveChangeRateRef = useRef<string | null>(null);
+
+  const [aiHeadline, setAiHeadline] = useState(ticker.aiHeadline);
+  const [aiSummary, setAiSummary] = useState(ticker.aiSummary);
+  const [aiUpdatedAt, setAiUpdatedAt] = useState(ticker.updatedAtKst);
+  const [aiLoading, setAiLoading] = useState(true);
+
+  useEffect(() => {
+    if (ticker.market === 'CRYPTO') return;
+    let cancelled = false;
+
+    const apply = (q: { price: string | null; changeRate: string | null; changeSign: string | null } | null) => {
+      if (cancelled || !q || !q.price) return;
+      const p = formatPrice(q.price, ticker.market);
+      const c = formatChangeRate(q.changeRate);
+      const pos = isPositiveChange(q.changeRate, q.changeSign);
+      if (p) {
+        setLivePrice(p);
+        livePriceRef.current = p;
+      }
+      if (c) {
+        setLiveChangeRate(c);
+        liveChangeRateRef.current = c;
+      }
+      if (pos !== null) setLiveIsPositive(pos);
+    };
+
+    async function load() {
+      const status = await subscribeQuote(ticker.symbol, ticker.market);
+      const latest = status?.latest ?? (await fetchQuoteStatus(ticker.symbol, ticker.market))?.latest ?? null;
+      apply(latest);
+    }
+
+    load();
+    const timer = setInterval(async () => {
+      const status = await fetchQuoteStatus(ticker.symbol, ticker.market);
+      apply(status?.latest ?? null);
+    }, 5000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [ticker.symbol, ticker.market]);
+
+  const displayPrice = livePrice ?? ticker.price;
+  const displayChangeRate = liveChangeRate ?? ticker.changeRate;
+  const displayIsPositive = liveIsPositive ?? ticker.isPositive;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadBriefing() {
+      try {
+        const params = new URLSearchParams({
+          name: ticker.name,
+          market: ticker.market,
+          price: livePriceRef.current ?? ticker.price,
+          changeRate: liveChangeRateRef.current ?? ticker.changeRate,
+        });
+        const res = await fetch(`/api/briefings/${encodeURIComponent(ticker.symbol)}?${params.toString()}`);
+        const json = await res.json();
+        if (!cancelled && res.ok && json?.success && json.data) {
+          setAiHeadline(json.data.headline || ticker.aiHeadline);
+          setAiSummary(json.data.summary || ticker.aiSummary);
+          setAiUpdatedAt(json.data.updatedAtKst || ticker.updatedAtKst);
+        }
+      } catch {
+        // fallback to static
+      } finally {
+        if (!cancelled) setAiLoading(false);
+      }
+    }
+
+    setAiLoading(true);
+    const t = setTimeout(() => {
+      void loadBriefing();
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ticker.symbol]);
 
   const handleSaveMyReturn = (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,10 +201,10 @@ export default function TickerDetailPage() {
 
       const aiMsg: CommentItem = {
         id: `ai-${Date.now()}`,
-        author: 'TickerNet AI',
-        role: 'AI 브리핑',
+        author: 'TickerNet 🧚 AI',
+        role: '🧚 AI 브리핑',
         returnRate: null,
-        content: `"${trimmed}"에 대한 1초 브리핑입니다. ${ticker.name}(${ticker.symbol})은 ${ticker.changeRate} 흐름이며, ${ticker.aiHeadline} 요인이 관찰됩니다.${compareNote}`,
+        content: `"${trimmed}"에 대한 1초 브리핑입니다. ${ticker.name}(${ticker.symbol})은 ${displayChangeRate} 흐름이며, ${ticker.aiHeadline} 요인이 관찰됩니다.${compareNote}`,
         createdAtKst: '1초 전 응답 (KST)',
       };
       setComments((prev) => [...prev, aiMsg]);
@@ -79,7 +224,10 @@ export default function TickerDetailPage() {
           <Link href="/" className="text-sm font-semibold text-blue-600 hover:underline">
             ← 전체 브리핑 피드로 돌아가기
           </Link>
-          <span className="text-xs font-medium text-slate-500">TickerNet 상세 분석</span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-medium text-slate-500">TickerNet 상세 분석</span>
+            <AuthButton />
+          </div>
         </div>
       </header>
 
@@ -98,24 +246,36 @@ export default function TickerDetailPage() {
             </div>
 
             <div className="text-right">
-              <div className="text-2xl font-bold text-slate-900">{ticker.price}</div>
+              <div className="text-2xl font-bold text-slate-900">{displayPrice}</div>
               <div
                 className={`text-sm font-bold ${
-                  ticker.isPositive ? 'text-rose-600' : 'text-blue-600'
+                  displayIsPositive ? 'text-rose-600' : 'text-blue-600'
                 }`}
               >
-                {ticker.changeRate}
+                {displayChangeRate}
               </div>
             </div>
           </div>
 
           <div className="mt-5 rounded-xl border border-blue-200 bg-blue-50/60 p-5">
             <div className="flex items-center justify-between text-xs text-blue-700">
-              <span className="font-bold">AI 실시간 원인 브리핑</span>
-              <span>기준: {ticker.updatedAtKst}</span>
+              <span className="font-bold">🧚 AI 실시간 원인 브리핑</span>
+              <span>{aiLoading ? '생성 중...' : `기준: ${aiUpdatedAt}`}</span>
             </div>
-            <h2 className="mt-2 text-base font-bold text-slate-900">{ticker.aiHeadline}</h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{ticker.aiSummary}</p>
+
+            {aiLoading ? (
+              <div className="mt-3 animate-pulse space-y-2">
+                <div className="h-5 w-3/4 rounded bg-blue-100" />
+                <div className="h-4 w-full rounded bg-blue-100/80" />
+                <div className="h-4 w-11/12 rounded bg-blue-100/80" />
+                <div className="h-4 w-2/3 rounded bg-blue-100/80" />
+              </div>
+            ) : (
+              <>
+                <h2 className="mt-2 text-base font-bold text-slate-900">{aiHeadline}</h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{aiSummary}</p>
+              </>
+            )}
           </div>
         </section>
 
@@ -233,13 +393,13 @@ export default function TickerDetailPage() {
               disabled={isAnswering}
               className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
             >
-              {isAnswering ? 'AI 분석 중...' : '질문하기'}
+              {isAnswering ? '🧚 AI 분석 중...' : '질문하기'}
             </button>
           </form>
 
           <div className="mt-6 space-y-3">
             {comments.map((comment) => {
-              const isAi = comment.role === 'AI 브리핑';
+              const isAi = comment.role === '🧚 AI 브리핑';
               return (
                 <div
                   key={comment.id}

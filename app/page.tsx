@@ -1,18 +1,82 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { TICKER_DATA, formatReturnRate } from '@/data/tickers';
+import { useRouter } from 'next/navigation';
+import { TICKER_DATA, TICKER_CATALOG, formatReturnRate } from '@/data/tickers';
+import AuthButton from '@/app/components/AuthButton';
+import { fetchQuoteStatus, formatChangeRate, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
+
+type LiveQuote = {
+  price?: string;
+  changeRate?: string;
+  isPositive?: boolean;
+};
 
 const MARKETS = ['ALL', 'KOSDAQ', 'KOSPI', 'US', 'CRYPTO'] as const;
 
 export default function HomePage() {
+  const router = useRouter();
   const [query, setQuery] = useState('');
   const [selectedMarket, setSelectedMarket] = useState<(typeof MARKETS)[number]>('ALL');
+  const [showSuggestions, setShowSuggestions] = useState(false);
 
   // 1단계 인증: 사용자 자가 입력 수익률 (예: -30.0)
   const [returnInput, setReturnInput] = useState('-30');
   const [myReturn, setMyReturn] = useState<number | null>(-30);
+
+  const [liveQuotes, setLiveQuotes] = useState<Record<string, LiveQuote>>({});
+
+  useEffect(() => {
+    const supported = TICKER_DATA.filter(
+      (t) => t.market === 'KOSPI' || t.market === 'KOSDAQ' || t.market === 'US'
+    );
+    let cancelled = false;
+
+    const apply = (
+      symbol: string,
+      market: string,
+      q: { price: string | null; changeRate: string | null; changeSign: string | null } | null
+    ) => {
+      if (cancelled || !q || !q.price) return;
+      const price = formatPrice(q.price, market);
+      const changeRate = formatChangeRate(q.changeRate);
+      const positive = isPositiveChange(q.changeRate, q.changeSign);
+      if (!price) return;
+      setLiveQuotes((prev) => ({
+        ...prev,
+        [symbol]: {
+          price,
+          changeRate: changeRate ?? prev[symbol]?.changeRate,
+          isPositive: positive ?? prev[symbol]?.isPositive,
+        },
+      }));
+    };
+
+    async function load() {
+      await Promise.all(
+        supported.map(async (t) => {
+          const status = await subscribeQuote(t.symbol, t.market);
+          const latest = status?.latest ?? (await fetchQuoteStatus(t.symbol, t.market))?.latest ?? null;
+          apply(t.symbol, t.market, latest);
+        })
+      );
+    }
+
+    load();
+
+    const timer = setInterval(async () => {
+      for (const t of supported) {
+        const status = await fetchQuoteStatus(t.symbol, t.market);
+        apply(t.symbol, t.market, status?.latest ?? null);
+      }
+    }, 5000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
 
   const handleSaveReturn = (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,19 +99,49 @@ export default function HomePage() {
     return matchesMarket && matchesQuery;
   });
 
+  const suggestions = (() => {
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return [];
+    return TICKER_CATALOG.filter(
+      (item) =>
+        item.name.toLowerCase().includes(keyword) ||
+        item.symbol.toLowerCase().includes(keyword)
+    ).slice(0, 8);
+  })();
+
+  const handleSearch = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return;
+    const exact = TICKER_CATALOG.find(
+      (item) => item.name.toLowerCase() === keyword || item.symbol.toLowerCase() === keyword
+    );
+    const match = exact ?? suggestions[0];
+    if (match) {
+      setShowSuggestions(false);
+      router.push(`/ticker/${encodeURIComponent(match.symbol)}`);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
           <div className="flex items-center gap-3">
-            <Link href="/" className="text-xl font-bold tracking-tight text-slate-900">
-              TickerNet <span className="text-blue-600">티커넷</span>
+            <Link href="/" className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
+              <img src="/favicon.svg" alt="TickerNet" className="h-8 w-8 sm:hidden" />
+              <span className="hidden sm:inline">
+                TickerNet <span className="text-blue-600">티커넷</span>
+              </span>
             </Link>
             <span className="hidden rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 sm:inline-block">
-              AI 1초 브리핑 · 홀더 수익률 비교
+              🧚 AI 1초 브리핑 · 홀더 수익률 비교
             </span>
           </div>
-          <span className="text-xs text-slate-500">실액 비공개 · 수익률(%) 기준</span>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-slate-500 sm:inline">실액 비공개 · 수익률(%) 기준</span>
+            <AuthButton />
+          </div>
         </div>
       </header>
 
@@ -105,17 +199,63 @@ export default function HomePage() {
             오늘 이 종목, 왜 움직였을까요?
           </h1>
           <p className="mt-1.5 text-sm text-slate-600">
-            AI 1초 브리핑과 함께 다른 투자자들의 수익률 현황을 비교해 보세요.
+            🧚 AI 1초 브리핑과 함께 다른 투자자들의 수익률 현황을 비교해 보세요.
           </p>
 
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="종목명, 티커, 이슈 검색 (예: 안랩, 053800, BTC, NVDA)"
-              className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
-            />
+          <div className="mt-5 flex flex-col gap-3">
+            <form onSubmit={handleSearch} className="flex gap-2">
+              <div className="relative flex-1">
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setShowSuggestions(true);
+                  }}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => {
+                    // 클릭 선택을 위해 약간 지연
+                    setTimeout(() => setShowSuggestions(false), 150);
+                  }}
+                  placeholder="종목명, 티커 검색 (예: 대한항공, 삼성전자, 005930)"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+                />
+
+                {showSuggestions && suggestions.length > 0 && (
+                  <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                    {suggestions.map((item) => (
+                      <button
+                        key={`${item.market}-${item.symbol}`}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setQuery(item.name);
+                          setShowSuggestions(false);
+                          router.push(`/ticker/${encodeURIComponent(item.symbol)}`);
+                        }}
+                        className="flex w-full items-center justify-between px-4 py-3 text-left text-sm hover:bg-slate-50"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-slate-900">{item.name}</span>
+                          <span className="text-slate-400">{item.symbol}</span>
+                        </div>
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                          {item.market}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+              >
+                검색
+              </button>
+            </form>
+
             <div className="flex flex-wrap gap-1.5">
               {MARKETS.map((market) => (
                 <button
@@ -140,6 +280,10 @@ export default function HomePage() {
           {filteredTickers.map((item) => {
             const diffFromAvg =
               myReturn !== null ? (myReturn - item.avgHolderReturn).toFixed(1) : null;
+            const live = liveQuotes[item.symbol];
+            const displayPrice = live?.price ?? item.price;
+            const displayChangeRate = live?.changeRate ?? item.changeRate;
+            const displayIsPositive = live?.isPositive ?? item.isPositive;
 
             return (
               <Link
@@ -157,22 +301,22 @@ export default function HomePage() {
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <span className="text-base font-semibold text-slate-900">{item.price}</span>
+                    <span className="text-base font-semibold text-slate-900">{displayPrice}</span>
                     <span
                       className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
-                        item.isPositive
+                        displayIsPositive
                           ? 'bg-rose-50 text-rose-600'
                           : 'bg-blue-50 text-blue-600'
                       }`}
                     >
-                      {item.changeRate}
+                      {displayChangeRate}
                     </span>
                   </div>
                 </div>
 
                 <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
                   <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="font-bold text-blue-700">AI 1초 브리핑</span>
+                    <span className="font-bold text-blue-700">🧚 AI 1초 브리핑</span>
                     <span className="text-slate-400">{item.updatedAtKst}</span>
                   </div>
                   <p className="text-sm font-semibold text-slate-900">{item.aiHeadline}</p>
