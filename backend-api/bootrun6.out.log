@@ -369,3 +369,28 @@
 2026-12-18T22:56:11.305+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
 [KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261218225640"}}
 2026-12-18T22:56:21.418+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261218225650"}}
+2026-12-18T22:56:55.653+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261218225700"}}
+2026-12-18T22:56:55.654+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261218225710"}}
+2026-12-18T22:56:55.655+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+2026-12-18T22:56:55.978+09:00  WARN 31048 --- [l-1 housekeeper] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Thread starvation or clock leap detected (housekeeper delta=48s790ms77µs).
+2026-12-18T22:56:56.309+09:00  INFO 31048 --- [nio-8080-exec-3] k.t.api.quote.service.KisQuoteService    : KIS 구독 요청 전송: trId=H0STCNT0, trKey=005380, subscribe=true
+2026-12-18T22:56:56.324+09:00  INFO 31048 --- [nio-8080-exec-9] k.t.api.quote.service.KisQuoteService    : KIS 구독 요청 전송: trId=H0STCNT0, trKey=005380, subscribe=true
+[KIS WS JSON] {"header":{"tr_id":"H0STCNT0","tr_key":"005380","encrypt":"N"},"body":{"rt_cd":"1","msg_cd":"OPSP0002","msg1":"ALREADY IN SUBSCRIBE"}}
+2026-12-18T22:56:56.325+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=H0STCNT0, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"H0STCNT0","tr_key":"005380","encrypt":"N"},"body":{"rt_cd":"1","msg_cd":"OPSP0002","msg1":"ALREADY IN SUBSCRIBE"}}
+2026-12-18T22:56:56.372+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=H0STCNT0, msgCd=, msg1=
+[GROQ BRIEFING] symbol=005380 headline=������(005380), ���� ���� ����
+2026-12-18T22:56:59.571+09:00  INFO 31048 --- [nio-8080-exec-2] k.t.a.briefing.service.BriefingService   : [GROQ BRIEFING] symbol=005380 headline=현대차(005380), 오늘 변동 없음
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261218225725"}}
+2026-12-18T22:57:06.943+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261218225736"}}
+2026-12-18T22:57:17.085+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261218225746"}}
+2026-12-18T22:57:27.177+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261218225756"}}
+2026-12-18T22:57:37.311+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261218225806"}}
+2026-12-18T22:57:47.420+09:00  INFO 31048 --- [ient-3-Worker-4] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
