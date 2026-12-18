@@ -3,6 +3,7 @@ package kr.tickernet.api.common.exception;
 import jakarta.validation.ConstraintViolationException;
 import kr.tickernet.api.common.api.ApiResponse;
 import kr.tickernet.api.common.api.ErrorResponse;
+import kr.tickernet.api.user.service.UserApiException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -39,6 +40,13 @@ public class GlobalExceptionHandler {
                 .toList();
         return ResponseEntity.status(code.status())
                 .body(ApiResponse.error(ErrorResponse.of(code.code(), code.message(), details)));
+    }
+
+    @ExceptionHandler(UserApiException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUserApi(UserApiException e) {
+        String code = e.getStatus() == 401 ? "UNAUTHORIZED" : "USER_ERROR";
+        return ResponseEntity.status(e.getStatus())
+                .body(ApiResponse.error(ErrorResponse.of(code, e.getMessage())));
     }
 
     @ExceptionHandler(IllegalStateException.class)

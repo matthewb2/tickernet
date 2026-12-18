@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { TICKER_DATA, TICKER_CATALOG, CommentItem, formatReturnRate, type TickerItem } from '@/data/tickers';
 import AuthButton from '@/app/components/AuthButton';
 import { fetchQuoteStatus, formatChangeRate, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
+import { saveRecentView } from '@/app/lib/recentViews';
 
 export default function TickerDetailPage() {
   const params = useParams<{ symbol: string }>();
@@ -131,6 +132,13 @@ export default function TickerDetailPage() {
   const displayIsPositive = liveIsPositive ?? ticker.isPositive;
 
   useEffect(() => {
+    const token = localStorage.getItem('accessToken');
+    if (token) {
+      void saveRecentView({ symbol: ticker.symbol, market: ticker.market, name: ticker.name });
+    }
+  }, [ticker.symbol, ticker.market, ticker.name]);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadBriefing() {
@@ -141,12 +149,30 @@ export default function TickerDetailPage() {
           price: livePriceRef.current ?? ticker.price,
           changeRate: liveChangeRateRef.current ?? ticker.changeRate,
         });
-        const res = await fetch(`/api/briefings/${encodeURIComponent(ticker.symbol)}?${params.toString()}`);
-        const json = await res.json();
-        if (!cancelled && res.ok && json?.success && json.data) {
-          setAiHeadline(json.data.headline || ticker.aiHeadline);
-          setAiSummary(json.data.summary || ticker.aiSummary);
-          setAiUpdatedAt(json.data.updatedAtKst || ticker.updatedAtKst);
+        const q = params.toString();
+        const urls = [
+          `/api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`,
+          `/local-api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`,
+        ];
+
+        let data: any = null;
+        for (const url of urls) {
+          try {
+            const res = await fetch(url, { cache: 'no-store' });
+            const json = await res.json();
+            if (res.ok && json?.success && json.data) {
+              data = json.data;
+              break;
+            }
+          } catch {
+            // try next
+          }
+        }
+
+        if (!cancelled && data) {
+          setAiHeadline(data.headline || ticker.aiHeadline);
+          setAiSummary(data.summary || ticker.aiSummary);
+          setAiUpdatedAt(data.updatedAtKst || ticker.updatedAtKst);
         }
       } catch {
         // fallback to static
