@@ -1,3 +1,5 @@
+import { apiUrl } from '@/app/lib/apiBase';
+
 export type NotificationItem = {
   id: number;
   type: string;
@@ -35,7 +37,7 @@ export async function fetchNotificationSummary(): Promise<NotificationSummary | 
   const token = getToken();
   if (!token) return null;
   try {
-    const res = await fetch('/api/notifications/summary', {
+    const res = await fetch(apiUrl('/api/notifications/summary'), {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
@@ -55,7 +57,7 @@ export async function markNotificationRead(id: number): Promise<number | null> {
   const token = getToken();
   if (!token) return null;
   try {
-    const res = await fetch(`/api/notifications/${id}/read`, {
+    const res = await fetch(apiUrl(`/api/notifications/${id}/read`), {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -75,7 +77,7 @@ export async function markAllNotificationsRead(): Promise<number | null> {
   const token = getToken();
   if (!token) return null;
   try {
-    const res = await fetch('/api/notifications/read-all', {
+    const res = await fetch(apiUrl('/api/notifications/read-all'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -100,7 +102,7 @@ export async function createNotification(input: {
   const token = getToken();
   if (!token) return null;
   try {
-    const res = await fetch('/api/notifications', {
+    const res = await fetch(apiUrl('/api/notifications'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

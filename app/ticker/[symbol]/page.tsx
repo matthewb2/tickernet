@@ -11,6 +11,7 @@ import { saveRecentView } from '@/app/lib/recentViews';
 import { createNotification } from '@/app/lib/notifications';
 import { createComment, fetchComments, type TickerComment } from '@/app/lib/comments';
 import PriceChart from '@/app/components/PriceChart';
+import { apiUrl } from '@/app/lib/apiBase';
 
 type UiComment = {
   id: number | string;
@@ -216,7 +217,7 @@ export default function TickerDetailPage() {
         });
         const q = params.toString();
         const urls = [
-          `/api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`,
+          apiUrl(`/api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`),
           `/local-api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`,
         ];
 

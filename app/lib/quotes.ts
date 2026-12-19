@@ -1,3 +1,5 @@
+import { apiUrl } from '@/app/lib/apiBase';
+
 export type QuoteMessage = {
   symbol: string;
   market: string;
@@ -107,7 +109,7 @@ export async function subscribeQuote(symbol: string, market: string): Promise<Qu
   const body = JSON.stringify({ symbol, market });
   const headers = { 'Content-Type': 'application/json' };
 
-  const backend = await fetchJson<QuoteStatus>('/api/quotes/subscribe', { method: 'POST', headers, body });
+  const backend = await fetchJson<QuoteStatus>(apiUrl('/api/quotes/subscribe'), { method: 'POST', headers, body });
   if (backend?.data) return backend.data;
 
   const local = await fetchJson<QuoteStatus>('/local-api/quotes/subscribe', { method: 'POST', headers, body });
@@ -116,7 +118,7 @@ export async function subscribeQuote(symbol: string, market: string): Promise<Qu
 
 export async function fetchQuoteStatus(symbol: string, market: string): Promise<QuoteStatus | null> {
   const qs = `?market=${encodeURIComponent(market)}`;
-  const path = `/api/quotes/${encodeURIComponent(symbol)}${qs}`;
+  const path = apiUrl(`/api/quotes/${encodeURIComponent(symbol)}${qs}`);
   const backend = await fetchJson<QuoteStatus>(path);
   if (backend?.data?.latest) return backend.data;
 

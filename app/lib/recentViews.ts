@@ -1,3 +1,5 @@
+import { apiUrl } from '@/app/lib/apiBase';
+
 export type RecentViewItem = {
   symbol: string;
   market: string | null;
@@ -20,7 +22,7 @@ export async function saveRecentView(item: { symbol: string; market?: string; na
   const token = getToken();
   if (!token) return;
   try {
-    const res = await fetch('/api/recent-views', {
+    const res = await fetch(apiUrl('/api/recent-views'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -42,7 +44,7 @@ export async function fetchRecentViews(limit = 10): Promise<RecentViewItem[]> {
   const token = getToken();
   if (!token) return [];
   try {
-    const res = await fetch(`/api/recent-views?limit=${limit}`, {
+    const res = await fetch(apiUrl(`/api/recent-views?limit=${limit}`), {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });

@@ -1,3 +1,5 @@
+import { apiUrl } from '@/app/lib/apiBase';
+
 export type TickerComment = {
   id: number;
   parentId: number | null;
@@ -27,7 +29,7 @@ function handleUnauthorized(status: number) {
 
 export async function fetchComments(symbol: string, market: string): Promise<TickerComment[]> {
   try {
-    const res = await fetch(`/api/comments?symbol=${encodeURIComponent(symbol)}&market=${encodeURIComponent(market)}`, {
+    const res = await fetch(apiUrl(`/api/comments?symbol=${encodeURIComponent(symbol)}&market=${encodeURIComponent(market)}`), {
       cache: 'no-store',
     });
     const json = (await res.json()) as ApiResponse<{ items: TickerComment[] }>;
@@ -50,7 +52,7 @@ export async function createComment(input: {
   const token = getToken();
   if (!token) return null;
   try {
-    const res = await fetch('/api/comments', {
+    const res = await fetch(apiUrl('/api/comments'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
