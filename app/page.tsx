@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { TICKER_DATA, TICKER_CATALOG, formatReturnRate } from '@/data/tickers';
 import AuthButton from '@/app/components/AuthButton';
-import { fetchQuoteStatus, formatChangeRate, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
+import { fetchQuoteStatus, formatChangeRate, formatKrwPrice, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
 
 type LiveQuote = {
   price?: string;
+  priceKrw?: string;
   changeRate?: string;
   isPositive?: boolean;
 };
@@ -29,17 +30,18 @@ export default function HomePage() {
 
   useEffect(() => {
     const supported = TICKER_DATA.filter(
-      (t) => t.market === 'KOSPI' || t.market === 'KOSDAQ' || t.market === 'US'
+      (t) => t.market === 'KOSPI' || t.market === 'KOSDAQ' || t.market === 'US' || t.market === 'CRYPTO'
     );
     let cancelled = false;
 
     const apply = (
       symbol: string,
       market: string,
-      q: { price: string | null; changeRate: string | null; changeSign: string | null } | null
+      q: { price: string | null; changeRate: string | null; changeSign: string | null; priceKrw?: string | null } | null
     ) => {
       if (cancelled || !q || !q.price) return;
       const price = formatPrice(q.price, market);
+      const priceKrw = formatKrwPrice(q.priceKrw);
       const changeRate = formatChangeRate(q.changeRate);
       const positive = isPositiveChange(q.changeRate, q.changeSign);
       if (!price) return;
@@ -47,6 +49,7 @@ export default function HomePage() {
         ...prev,
         [symbol]: {
           price,
+          priceKrw: priceKrw ?? prev[symbol]?.priceKrw,
           changeRate: changeRate ?? prev[symbol]?.changeRate,
           isPositive: positive ?? prev[symbol]?.isPositive,
         },
@@ -56,7 +59,7 @@ export default function HomePage() {
     async function load() {
       await Promise.all(
         supported.map(async (t) => {
-          const status = await subscribeQuote(t.symbol, t.market);
+          const status = t.market === 'CRYPTO' ? null : await subscribeQuote(t.symbol, t.market);
           const latest = status?.latest ?? (await fetchQuoteStatus(t.symbol, t.market))?.latest ?? null;
           apply(t.symbol, t.market, latest);
         })
@@ -282,6 +285,7 @@ export default function HomePage() {
               myReturn !== null ? (myReturn - item.avgHolderReturn).toFixed(1) : null;
             const live = liveQuotes[item.symbol];
             const displayPrice = live?.price ?? item.price;
+            const displayPriceKrw = live?.priceKrw ?? null;
             const displayChangeRate = live?.changeRate ?? item.changeRate;
             const displayIsPositive = live?.isPositive ?? item.isPositive;
 
@@ -300,8 +304,13 @@ export default function HomePage() {
                     <span className="text-sm text-slate-400">{item.symbol}</span>
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <span className="text-base font-semibold text-slate-900">{displayPrice}</span>
+                  <div className="flex items-end gap-3">
+                    <div className="text-right">
+                      <div className="text-base font-semibold text-slate-900">{displayPrice}</div>
+                      {item.market === 'CRYPTO' && displayPriceKrw && (
+                        <div className="text-xs text-slate-500">{displayPriceKrw}</div>
+                      )}
+                    </div>
                     <span
                       className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
                         displayIsPositive

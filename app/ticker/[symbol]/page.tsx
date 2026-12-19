@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { TICKER_DATA, TICKER_CATALOG, CommentItem, formatReturnRate, type TickerItem } from '@/data/tickers';
 import AuthButton from '@/app/components/AuthButton';
-import { fetchQuoteStatus, formatChangeRate, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
+import { fetchQuoteStatus, formatChangeRate, formatKrwPrice, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
 import { saveRecentView } from '@/app/lib/recentViews';
 
 export default function TickerDetailPage() {
@@ -79,6 +79,7 @@ export default function TickerDetailPage() {
   const [isAnswering, setIsAnswering] = useState(false);
 
   const [livePrice, setLivePrice] = useState<string | null>(null);
+  const [livePriceKrw, setLivePriceKrw] = useState<string | null>(null);
   const [liveChangeRate, setLiveChangeRate] = useState<string | null>(null);
   const [liveIsPositive, setLiveIsPositive] = useState<boolean | null>(null);
   const livePriceRef = useRef<string | null>(null);
@@ -90,18 +91,19 @@ export default function TickerDetailPage() {
   const [aiLoading, setAiLoading] = useState(true);
 
   useEffect(() => {
-    if (ticker.market === 'CRYPTO') return;
     let cancelled = false;
 
-    const apply = (q: { price: string | null; changeRate: string | null; changeSign: string | null } | null) => {
+    const apply = (q: { price: string | null; changeRate: string | null; changeSign: string | null; priceKrw?: string | null } | null) => {
       if (cancelled || !q || !q.price) return;
       const p = formatPrice(q.price, ticker.market);
+      const krw = formatKrwPrice(q.priceKrw);
       const c = formatChangeRate(q.changeRate);
       const pos = isPositiveChange(q.changeRate, q.changeSign);
       if (p) {
         setLivePrice(p);
         livePriceRef.current = p;
       }
+      if (krw) setLivePriceKrw(krw);
       if (c) {
         setLiveChangeRate(c);
         liveChangeRateRef.current = c;
@@ -110,7 +112,7 @@ export default function TickerDetailPage() {
     };
 
     async function load() {
-      const status = await subscribeQuote(ticker.symbol, ticker.market);
+      const status = ticker.market === 'CRYPTO' ? null : await subscribeQuote(ticker.symbol, ticker.market);
       const latest = status?.latest ?? (await fetchQuoteStatus(ticker.symbol, ticker.market))?.latest ?? null;
       apply(latest);
     }
@@ -128,6 +130,7 @@ export default function TickerDetailPage() {
   }, [ticker.symbol, ticker.market]);
 
   const displayPrice = livePrice ?? ticker.price;
+  const displayPriceKrw = livePriceKrw;
   const displayChangeRate = liveChangeRate ?? ticker.changeRate;
   const displayIsPositive = liveIsPositive ?? ticker.isPositive;
 
@@ -273,6 +276,9 @@ export default function TickerDetailPage() {
 
             <div className="text-right">
               <div className="text-2xl font-bold text-slate-900">{displayPrice}</div>
+              {ticker.market === 'CRYPTO' && displayPriceKrw && (
+                <div className="mt-0.5 text-sm font-medium text-slate-500">{displayPriceKrw}</div>
+              )}
               <div
                 className={`text-sm font-bold ${
                   displayIsPositive ? 'text-rose-600' : 'text-blue-600'

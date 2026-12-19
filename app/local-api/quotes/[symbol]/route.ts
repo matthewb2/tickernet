@@ -14,11 +14,103 @@ function toYahooSymbol(symbol: string, market: string) {
     case 'NYSE':
     case 'AMEX':
       return s;
-    case 'CRYPTO':
-      return s.includes('-') ? s : `${s}-USD`;
     default:
       return s;
   }
+}
+
+async function fetchFromCoinGecko(symbol: string) {
+  const s = symbol.trim().toLowerCase();
+  const [usdRes, krwRes] = await Promise.all([
+    fetch(
+      `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&symbols=${encodeURIComponent(s)}&order=market_cap_desc&per_page=10&page=1&sparkline=false&price_change_percentage=24h`,
+      { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, cache: 'no-store' }
+    ),
+    fetch(
+      `https://api.coingecko.com/api/v3/coins/markets?vs_currency=krw&symbols=${encodeURIComponent(s)}&order=market_cap_desc&per_page=10&page=1&sparkline=false`,
+      { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, cache: 'no-store' }
+    ),
+  ]);
+
+  if (!usdRes.ok) {
+    throw new Error(`CoinGecko status ${usdRes.status}`);
+  }
+  const usdArr = await usdRes.json();
+  if (!Array.isArray(usdArr) || usdArr.length === 0) return null;
+
+  const coin = usdArr.find((x: any) => String(x?.symbol || '').toLowerCase() === s) ?? usdArr[0];
+  const priceNum = Number(coin?.current_price);
+  if (!Number.isFinite(priceNum)) return null;
+
+  let priceKrw: string | null = null;
+  if (krwRes.ok) {
+    const krwArr = await krwRes.json();
+    if (Array.isArray(krwArr) && krwArr.length > 0) {
+      const krwCoin = krwArr.find((x: any) => String(x?.symbol || '').toLowerCase() === s) ?? krwArr[0];
+      const krwNum = Number(krwCoin?.current_price);
+      if (Number.isFinite(krwNum)) priceKrw = String(Math.round(krwNum));
+    }
+  }
+
+  const rateNum = Number(coin?.price_change_percentage_24h);
+  const changeRate = Number.isFinite(rateNum) ? rateNum.toFixed(2) : null;
+  const changeSign = Number.isFinite(rateNum) ? (rateNum > 0 ? '2' : rateNum < 0 ? '5' : '3') : null;
+
+  return {
+    symbol: symbol.toUpperCase(),
+    market: 'CRYPTO',
+    trId: 'COINGECKO',
+    price: priceNum.toFixed(2),
+    changeRate,
+    changeSign,
+    volume: coin?.total_volume != null ? String(coin.total_volume) : null,
+    time: coin?.last_updated ? String(coin.last_updated) : null,
+    raw: null,
+    priceKrw,
+  };
+}
+
+async function fetchFromYahoo(symbol: string, market: string) {
+  const yahooSymbol = toYahooSymbol(symbol, market);
+  if (!yahooSymbol) return null;
+
+  const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=1d`, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    throw new Error(`Yahoo Finance status ${res.status}`);
+  }
+
+  const json = await res.json();
+  const meta = json?.chart?.result?.[0]?.meta;
+  const priceNum = Number(meta?.regularMarketPrice);
+  if (!Number.isFinite(priceNum)) return null;
+
+  const prevClose = Number(meta?.chartPreviousClose ?? meta?.previousClose);
+  let changeRate: string | null = null;
+  let changeSign: string | null = null;
+  if (Number.isFinite(prevClose) && prevClose !== 0) {
+    const rate = ((priceNum - prevClose) / prevClose) * 100;
+    changeRate = rate.toFixed(2);
+    changeSign = rate > 0 ? '2' : rate < 0 ? '5' : '3';
+  }
+
+  const isUsd = market === 'US';
+  const price = isUsd ? priceNum.toFixed(2) : String(Math.round(priceNum));
+
+  return {
+    symbol,
+    market,
+    trId: 'YAHOO',
+    price,
+    changeRate,
+    changeSign,
+    volume: null,
+    time: meta?.regularMarketTime ? String(meta.regularMarketTime) : null,
+    raw: null,
+  };
 }
 
 export async function GET(
@@ -31,38 +123,13 @@ export async function GET(
   const symbol = decodeURIComponent(rawSymbol).trim().toUpperCase();
 
   try {
-    const yahooSymbol = toYahooSymbol(symbol, market);
-    if (!yahooSymbol) {
-      return NextResponse.json({ success: false, data: null, error: { code: 'INVALID_SYMBOL', message: 'symbol is required' } }, { status: 400 });
-    }
+    const latest = market === 'CRYPTO'
+      ? await fetchFromCoinGecko(symbol)
+      : await fetchFromYahoo(symbol, market);
 
-    const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=1d`, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      cache: 'no-store',
-    });
-
-    if (!res.ok) {
-      return NextResponse.json({ success: false, data: null, error: { code: 'YAHOO_ERROR', message: `Yahoo Finance status ${res.status}` } }, { status: 502 });
-    }
-
-    const json = await res.json();
-    const meta = json?.chart?.result?.[0]?.meta;
-    const priceNum = Number(meta?.regularMarketPrice);
-    if (!Number.isFinite(priceNum)) {
+    if (!latest) {
       return NextResponse.json({ success: false, data: null, error: { code: 'NO_PRICE', message: 'No price data' } }, { status: 404 });
     }
-
-    const prevClose = Number(meta?.chartPreviousClose ?? meta?.previousClose);
-    let changeRate: string | null = null;
-    let changeSign: string | null = null;
-    if (Number.isFinite(prevClose) && prevClose !== 0) {
-      const rate = ((priceNum - prevClose) / prevClose) * 100;
-      changeRate = rate.toFixed(2);
-      changeSign = rate > 0 ? '2' : rate < 0 ? '5' : '3';
-    }
-
-    const isUsd = market === 'US' || market === 'CRYPTO';
-    const price = isUsd ? priceNum.toFixed(2) : String(Math.round(priceNum));
 
     return NextResponse.json({
       success: true,
@@ -71,21 +138,11 @@ export async function GET(
         market,
         subscribed: false,
         connected: false,
-        latest: {
-          symbol,
-          market,
-          trId: 'YAHOO',
-          price,
-          changeRate,
-          changeSign,
-          volume: null,
-          time: meta?.regularMarketTime ? String(meta.regularMarketTime) : null,
-          raw: null,
-        },
+        latest,
       },
     });
   } catch (e) {
-    const message = e instanceof Error ? e.message : 'Yahoo fetch failed';
-    return NextResponse.json({ success: false, data: null, error: { code: 'YAHOO_FETCH_ERROR', message } }, { status: 500 });
+    const message = e instanceof Error ? e.message : 'Quote fetch failed';
+    return NextResponse.json({ success: false, data: null, error: { code: 'QUOTE_FETCH_ERROR', message } }, { status: 500 });
   }
 }

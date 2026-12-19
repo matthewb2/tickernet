@@ -257,7 +257,12 @@ public class KisQuoteService {
 
     private QuoteDtos.QuoteMessage fetchYahooSnapshot(String symbol, String market) {
         try {
-            String yahooSymbol = toYahooSymbol(symbol, market);
+            String m = normalizeMarket(market);
+            if ("CRYPTO".equals(m)) {
+                return fetchCoinGeckoSnapshot(symbol, m);
+            }
+
+            String yahooSymbol = toYahooSymbol(symbol, m);
             if (yahooSymbol == null) return null;
 
             String url = "https://query1.finance.yahoo.com/v8/finance/chart/" + yahooSymbol + "?interval=1d&range=1d";
@@ -298,7 +303,7 @@ public class KisQuoteService {
 
             String time = meta.path("regularMarketTime").asText(null);
             String priceStr;
-            if ("US".equals(normalizeMarket(market)) || "CRYPTO".equals(normalizeMarket(market))) {
+            if ("US".equals(m)) {
                 priceStr = String.format(java.util.Locale.US, "%.2f", price);
             } else {
                 priceStr = String.format(java.util.Locale.US, "%.0f", price);
@@ -306,7 +311,7 @@ public class KisQuoteService {
 
             QuoteDtos.QuoteMessage quote = new QuoteDtos.QuoteMessage(
                     symbol,
-                    normalizeMarket(market),
+                    m,
                     "YAHOO",
                     priceStr,
                     changeRate,
@@ -320,7 +325,74 @@ public class KisQuoteService {
             log.info("[YAHOO QUOTE] symbol={} yahoo={} price={} changeRate={}", symbol, yahooSymbol, priceStr, changeRate);
             return quote;
         } catch (Exception e) {
-            log.warn("Yahoo Finance 시세 조회 중 오류: symbol={}, market={}", symbol, market, e);
+            log.warn("시세 스냅샷 조회 중 오류: symbol={}, market={}", symbol, market, e);
+            return null;
+        }
+    }
+
+    private QuoteDtos.QuoteMessage fetchCoinGeckoSnapshot(String symbol, String market) {
+        try {
+            String s = normalizeSymbol(symbol).toLowerCase();
+            String url = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&symbols=" + s
+                    + "&order=market_cap_desc&per_page=10&page=1&sparkline=false&price_change_percentage=24h";
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(7))
+                    .header("User-Agent", "Mozilla/5.0")
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("CoinGecko 시세 조회 실패: symbol={}, status={}", symbol, response.statusCode());
+                return null;
+            }
+
+            JsonNode arr = objectMapper.readTree(response.body());
+            if (!arr.isArray() || arr.size() == 0) return null;
+
+            JsonNode coin = arr.get(0);
+            for (JsonNode item : arr) {
+                if (s.equalsIgnoreCase(item.path("symbol").asText(""))) {
+                    coin = item;
+                    break;
+                }
+            }
+
+            double price = coin.path("current_price").asDouble(Double.NaN);
+            if (Double.isNaN(price)) return null;
+
+            double rateNum = coin.path("price_change_percentage_24h").asDouble(Double.NaN);
+            String changeRate = Double.isNaN(rateNum) ? null : String.format(java.util.Locale.US, "%.2f", rateNum);
+            String sign = null;
+            if (!Double.isNaN(rateNum)) {
+                if (rateNum > 0) sign = "2";
+                else if (rateNum < 0) sign = "5";
+                else sign = "3";
+            }
+
+            String priceStr = String.format(java.util.Locale.US, "%.2f", price);
+            String time = coin.path("last_updated").asText(null);
+
+            QuoteDtos.QuoteMessage quote = new QuoteDtos.QuoteMessage(
+                    normalizeSymbol(symbol),
+                    market,
+                    "COINGECKO",
+                    priceStr,
+                    changeRate,
+                    sign,
+                    coin.path("total_volume").isMissingNode() ? null : coin.path("total_volume").asText(null),
+                    time,
+                    null
+            );
+
+            System.out.println("[COINGECKO QUOTE] symbol=" + symbol + " price=" + priceStr + " changeRate=" + changeRate);
+            log.info("[COINGECKO QUOTE] symbol={} price={} changeRate={}", symbol, priceStr, changeRate);
+            return quote;
+        } catch (Exception e) {
+            log.warn("CoinGecko 시세 조회 중 오류: symbol={}, market={}", symbol, market, e);
             return null;
         }
     }
@@ -333,11 +405,9 @@ public class KisQuoteService {
             case "KOSPI" -> s + ".KS";
             case "KOSDAQ" -> s + ".KQ";
             case "US", "NASDAQ", "NYSE", "AMEX" -> s;
-            case "CRYPTO" -> s.contains("-") ? s : s + "-USD";
             default -> s;
         };
     }
-
     private void handleMessage(String message) {
         if (message == null || message.isBlank()) return;
 
