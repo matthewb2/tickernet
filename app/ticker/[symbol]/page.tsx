@@ -135,6 +135,7 @@ export default function TickerDetailPage() {
   const [replyTargetId, setReplyTargetId] = useState<number | string | null>(null);
   const [isAnswering, setIsAnswering] = useState(false);
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+  const [activeTab, setActiveTab] = useState<'chart' | 'returns' | 'discussion'>('chart');
 
   const [livePrice, setLivePrice] = useState<string | null>(null);
   const [livePriceKrw, setLivePriceKrw] = useState<string | null>(null);
@@ -190,9 +191,9 @@ export default function TickerDetailPage() {
     };
   }, [ticker.symbol, ticker.market]);
 
-  const displayPrice = livePrice ?? ticker.price;
+  const displayPrice = livePrice;
   const displayPriceKrw = livePriceKrw;
-  const displayChangeRate = liveChangeRate ?? ticker.changeRate;
+  const displayChangeRate = liveChangeRate;
   const displayIsPositive = liveIsPositive ?? ticker.isPositive;
 
   useEffect(() => {
@@ -316,7 +317,8 @@ export default function TickerDetailPage() {
               )})과 비교해 참고하실 수 있습니다.`
             : '';
 
-        const answer = `"${trimmed}"에 대한 1초 브리핑입니다. ${ticker.name}(${ticker.symbol})은 ${displayChangeRate} 흐름이며, ${aiHeadline} 요인이 관찰됩니다.${compareNote}`;
+        const changeText = displayChangeRate ?? ticker.changeRate ?? '변동률 확인 중';
+        const answer = `"${trimmed}"에 대한 1초 브리핑입니다. ${ticker.name}(${ticker.symbol})은 ${changeText} 흐름이며, ${aiHeadline} 요인이 관찰됩니다.${compareNote}`;
 
         const savedAi = typeof questionComment.id === 'number'
           ? await createComment({
@@ -434,19 +436,32 @@ export default function TickerDetailPage() {
             </div>
 
             <div className="text-right">
-              <div className="text-2xl font-bold text-slate-900">{displayPrice}</div>
+              {displayPrice ? (
+                <div className="text-2xl font-bold text-slate-900">{displayPrice}</div>
+              ) : (
+                <div className="ml-auto h-8 w-36 animate-pulse rounded bg-slate-200" />
+              )}
+
               {ticker.market === 'CRYPTO' && displayPriceKrw && (
                 <div className="mt-0.5 text-sm font-medium text-slate-500">{displayPriceKrw}</div>
               )}
-              <div
-                className={`text-sm font-bold ${
-                  displayIsPositive ? 'text-rose-600' : 'text-blue-600'
-                }`}
-              >
-                {displayChangeRate}
-              </div>
-              {livePriceTime && (
+
+              {displayChangeRate ? (
+                <div
+                  className={`text-sm font-bold ${
+                    displayIsPositive ? 'text-rose-600' : 'text-blue-600'
+                  }`}
+                >
+                  {displayChangeRate}
+                </div>
+              ) : (
+                <div className="ml-auto mt-2 h-4 w-20 animate-pulse rounded bg-slate-200" />
+              )}
+
+              {livePriceTime ? (
                 <div className="mt-1 text-xs text-slate-400">{livePriceTime} 기준</div>
+              ) : (
+                <div className="ml-auto mt-2 h-3 w-32 animate-pulse rounded bg-slate-100" />
               )}
             </div>
           </div>
@@ -473,8 +488,36 @@ export default function TickerDetailPage() {
           </div>
         </section>
 
-        {/* 가격 차트 */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+        <section className="rounded-2xl border border-slate-200 bg-white">
+          <div className="border-b border-slate-200 px-4 pt-3">
+            <div className="flex gap-1 overflow-x-auto">
+              {[
+                { key: 'chart', label: '가격 차트' },
+                { key: 'returns', label: '수익률 분포' },
+                { key: 'discussion', label: '종목 토론' },
+              ].map((tab) => {
+                const active = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveTab(tab.key as 'chart' | 'returns' | 'discussion')}
+                    className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold transition ${
+                      active
+                        ? 'border-blue-600 text-blue-700'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-6">
+            {activeTab === 'chart' && (
+              <div>
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-slate-900">가격 차트</h2>
@@ -487,10 +530,11 @@ export default function TickerDetailPage() {
           <div className="mt-4">
             <PriceChart symbol={ticker.symbol} market={ticker.market} />
           </div>
-        </section>
+              </div>
+            )}
 
-        {/* 1단계 수익률 현황 & 분포 카드 */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+            {activeTab === 'returns' && (
+              <div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-bold text-slate-900">{ticker.name} 홀더 수익률 분포</h2>
@@ -581,10 +625,11 @@ export default function TickerDetailPage() {
               );
             })}
           </div>
-        </section>
+              </div>
+            )}
 
-        {/* AI 질문 & 종목 토론방 */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+            {activeTab === 'discussion' && (
+              <div>
           <h2 className="text-lg font-bold text-slate-900">AI 질문 & 종목 토론</h2>
           <p className="mt-1 text-xs text-slate-500">
             질문을 남기면 1초 뒤 AI가 답변하며, 설정한 1단계 수익률 태그가 댓글에 함께 표시됩니다.
@@ -705,7 +750,11 @@ export default function TickerDetailPage() {
               );
             })}
           </div>
+              </div>
+            )}
+          </div>
         </section>
+
       </main>
     </div>
   );
