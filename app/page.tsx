@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { TICKER_DATA, TICKER_CATALOG, formatReturnRate } from '@/data/tickers';
 import AuthButton from '@/app/components/AuthButton';
+import NotificationBell from '@/app/components/NotificationBell';
 import { fetchQuoteStatus, formatChangeRate, formatKrwPrice, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
 
 type LiveQuote = {
@@ -143,6 +144,7 @@ export default function HomePage() {
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden text-xs text-slate-500 sm:inline">실액 비공개 · 수익률(%) 기준</span>
+            <NotificationBell />
             <AuthButton />
           </div>
         </div>

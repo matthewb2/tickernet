@@ -20,7 +20,7 @@ export async function saveRecentView(item: { symbol: string; market?: string; na
   const token = getToken();
   if (!token) return;
   try {
-    await fetch('/api/recent-views', {
+    const res = await fetch('/api/recent-views', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -28,6 +28,11 @@ export async function saveRecentView(item: { symbol: string; market?: string; na
       },
       body: JSON.stringify(item),
     });
+    if (res.status === 401 && typeof window !== 'undefined') {
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('tickernet_user');
+      window.dispatchEvent(new CustomEvent('tickernet:auth-updated'));
+    }
   } catch {
     // ignore
   }
@@ -41,6 +46,14 @@ export async function fetchRecentViews(limit = 10): Promise<RecentViewItem[]> {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
+    if (res.status === 401) {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('tickernet_user');
+        window.dispatchEvent(new CustomEvent('tickernet:auth-updated'));
+      }
+      return [];
+    }
     const json = (await res.json()) as ApiResponse<{ items: RecentViewItem[] }>;
     if (!res.ok || !json.success || !json.data) return [];
     return json.data.items ?? [];

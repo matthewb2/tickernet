@@ -51,11 +51,19 @@ public class KisQuoteService {
 
         SessionEntry session = sessionsByTrId.computeIfAbsent(trId, id -> new SessionEntry(id, new AtomicBoolean(false)));
         synchronized (session) {
-            ensureConnected(session);
-            sendSubscribeMessage(session, trId, trKey, true);
-            session.subscribedKeys.add(lookupKey);
-            session.symbolAlias.put(trKey, normalizedSymbol);
-            session.symbolAlias.put(normalizedSymbol, normalizedSymbol);
+            try {
+                ensureConnected(session);
+                sendSubscribeMessage(session, trId, trKey, true);
+                session.subscribedKeys.add(lookupKey);
+                session.symbolAlias.put(trKey, normalizedSymbol);
+                session.symbolAlias.put(normalizedSymbol, normalizedSymbol);
+            } catch (Exception e) {
+                log.warn("KIS subscribe failed (fallback to snapshot). symbol={}, market={}, trId={}, trKey={}, reason={}",
+                        normalizedSymbol, normalizedMarket, trId, trKey, e.getMessage());
+                if (session.webSocket == null || !session.connected.get()) {
+                    session.connected.set(false);
+                }
+            }
         }
 
         return getStatus(normalizedSymbol, normalizedMarket);

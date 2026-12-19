@@ -17,20 +17,25 @@ export default function AuthButton() {
   const [loadingRecent, setLoadingRecent] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem("accessToken");
-    const raw = localStorage.getItem("tickernet_user");
-    if (token && raw) {
-      try {
-        setUser(JSON.parse(raw) as StoredUser);
-      } catch {
+    function sync() {
+      const token = localStorage.getItem("accessToken");
+      const raw = localStorage.getItem("tickernet_user");
+      if (token && raw) {
+        try {
+          setUser(JSON.parse(raw) as StoredUser);
+        } catch {
+          setUser({ name: "사용자" });
+        }
+      } else if (token) {
         setUser({ name: "사용자" });
+      } else {
+        setUser(null);
       }
-    } else if (token) {
-      setUser({ name: "사용자" });
-    } else {
-      setUser(null);
+      setReady(true);
     }
-    setReady(true);
+    sync();
+    window.addEventListener("tickernet:auth-updated", sync);
+    return () => window.removeEventListener("tickernet:auth-updated", sync);
   }, []);
 
   useEffect(() => {

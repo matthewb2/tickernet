@@ -1,0 +1,91 @@
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :resolveMainClassName
+
+> Task :bootRun
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v3.4.5)
+
+2026-12-19T22:35:35.506+09:00  INFO 37792 --- [           main] k.tickernet.api.TickerNetApiApplication  : Starting TickerNetApiApplication using Java 21.0.10 with PID 37792 (D:\tickernet\backend-api\build\classes\java\main started by user in D:\tickernet\backend-api)
+2026-12-19T22:35:35.509+09:00  INFO 37792 --- [           main] k.tickernet.api.TickerNetApiApplication  : No active profile set, falling back to 1 default profile: "default"
+2026-12-19T22:35:37.849+09:00  INFO 37792 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-19T22:35:38.050+09:00  INFO 37792 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 184 ms. Found 4 JPA repository interfaces.
+2026-12-19T22:35:39.473+09:00  INFO 37792 --- [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 8080 (http)
+2026-12-19T22:35:39.628+09:00  INFO 37792 --- [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-19T22:35:39.628+09:00  INFO 37792 --- [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/10.1.40]
+2026-12-19T22:35:40.034+09:00  INFO 37792 --- [           main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext
+2026-12-19T22:35:40.035+09:00  INFO 37792 --- [           main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 4345 ms
+2026-12-19T22:35:41.211+09:00  INFO 37792 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-19T22:35:41.818+09:00  INFO 37792 --- [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@27ab206
+2026-12-19T22:35:41.822+09:00  INFO 37792 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-19T22:35:41.867+09:00  INFO 37792 --- [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:5432/tickernet (PostgreSQL 19.0)
+2026-12-19T22:35:41.887+09:00  WARN 37792 --- [           main] o.f.c.internal.database.base.Database    : Flyway upgrade recommended: PostgreSQL 19.0 is newer than this version of Flyway and support has not been tested. The latest supported version of PostgreSQL is 17.
+2026-12-19T22:35:41.956+09:00  INFO 37792 --- [           main] o.f.core.internal.command.DbValidate     : Successfully validated 4 migrations (execution time 00:00.050s)
+2026-12-19T22:35:42.269+09:00  INFO 37792 --- [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 4
+2026-12-19T22:35:42.272+09:00  INFO 37792 --- [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-19T22:35:42.504+09:00  INFO 37792 --- [           main] o.hibernate.jpa.internal.util.LogHelper  : HHH000204: Processing PersistenceUnitInfo [name: default]
+2026-12-19T22:35:42.618+09:00  INFO 37792 --- [           main] org.hibernate.Version                    : HHH000412: Hibernate ORM core version 6.6.13.Final
+2026-12-19T22:35:42.701+09:00  INFO 37792 --- [           main] o.h.c.internal.RegionFactoryInitiator    : HHH000026: Second-level cache disabled
+2026-12-19T22:35:43.517+09:00  INFO 37792 --- [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-19T22:35:43.733+09:00  INFO 37792 --- [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-1)']
+	Database driver: undefined/unknown
+	Database version: 19.0
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-19T22:35:46.676+09:00  INFO 37792 --- [           main] o.h.e.t.j.p.i.JtaPlatformInitiator       : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-19T22:35:46.761+09:00  INFO 37792 --- [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-19T22:35:47.950+09:00  INFO 37792 --- [           main] o.s.d.j.r.query.QueryEnhancerFactory     : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-19T22:35:51.417+09:00  INFO 37792 --- [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path '/'
+2026-12-19T22:35:51.437+09:00  INFO 37792 --- [           main] k.tickernet.api.TickerNetApiApplication  : Started TickerNetApiApplication in 17.388 seconds (process running for 19.064)
+2026-12-19T22:35:54.269+09:00  INFO 37792 --- [nio-8080-exec-1] o.apache.tomcat.util.http.parser.Cookie  : A cookie header was received [g_state={"i_l":0,"i_ll":1797686994872,"i_e":{"enable_itp_optimization":24},"i_et":1797686994872}] that contained an invalid cookie. That cookie will be ignored.
+ Note: further occurrences of this error will be logged at DEBUG level.
+2026-12-19T22:35:54.277+09:00  INFO 37792 --- [nio-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-19T22:35:54.277+09:00  INFO 37792 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-19T22:35:54.283+09:00  INFO 37792 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 6 ms
+[YAHOO QUOTE] symbol=053800 yahoo=053800.KQ price=325000 changeRate=5.52
+2026-12-19T22:35:55.211+09:00  INFO 37792 --- [nio-8080-exec-1] k.t.api.quote.service.KisQuoteService    : [YAHOO QUOTE] symbol=053800 yahoo=053800.KQ price=325000 changeRate=5.52
+2026-12-19T22:36:14.940+09:00  INFO 37792 --- [nio-8080-exec-7] k.t.api.quote.service.KisQuoteService    : KIS WebSocket 연결 시도: trId=HDFSCNT0, uri=ws://ops.koreainvestment.com:21000/tryitout/HDFSCNT0
+2026-12-19T22:36:15.067+09:00  INFO 37792 --- [       Thread-1] k.t.api.quote.service.KisQuoteService    : KIS WebSocket open: trId=HDFSCNT0
+2026-12-19T22:36:15.069+09:00  INFO 37792 --- [nio-8080-exec-7] k.t.api.quote.service.KisQuoteService    : KIS WebSocket 연결 완료: trId=HDFSCNT0
+2026-12-19T22:36:15.071+09:00  INFO 37792 --- [nio-8080-exec-7] k.t.api.quote.service.KisQuoteService    : KIS 구독 요청 전송: trId=HDFSCNT0, trKey=DNASNVDA, subscribe=true
+[KIS WS JSON] {"header":{"tr_id":"HDFSCNT0","tr_key":"DNASNVDA","encrypt":"N"},"body":{"rt_cd":"0","msg_cd":"OPSP0000","msg1":"SUBSCRIBE SUCCESS","output":{"iv":"e9daaaf010b35890","key":"wonmejpvznzhqheofbmcscnratvzduaz"}}}
+2026-12-19T22:36:15.100+09:00  INFO 37792 --- [ient-3-Worker-1] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=HDFSCNT0, msgCd=, msg1=
+[YAHOO QUOTE] symbol=NVDA yahoo=NVDA price=141.22 changeRate=2.50
+2026-12-19T22:36:15.269+09:00  INFO 37792 --- [nio-8080-exec-7] k.t.api.quote.service.KisQuoteService    : [YAHOO QUOTE] symbol=NVDA yahoo=NVDA price=141.22 changeRate=2.50
+2026-12-19T22:36:15.451+09:00  INFO 37792 --- [nio-8080-exec-8] k.t.api.quote.service.KisQuoteService    : KIS 구독 요청 전송: trId=HDFSCNT0, trKey=DNASAAPL, subscribe=true
+[KIS WS JSON] {"header":{"tr_id":"HDFSCNT0","tr_key":"DNASAAPL","encrypt":"N"},"body":{"rt_cd":"0","msg_cd":"OPSP0000","msg1":"SUBSCRIBE SUCCESS","output":{"iv":"e9daaaf010b35890","key":"wonmejpvznzhqheofbmcscnratvzduaz"}}}
+2026-12-19T22:36:15.465+09:00  INFO 37792 --- [ient-3-Worker-1] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=HDFSCNT0, msgCd=, msg1=
+[YAHOO QUOTE] symbol=AAPL yahoo=AAPL price=337.76 changeRate=2.75
+2026-12-19T22:36:15.658+09:00  INFO 37792 --- [nio-8080-exec-8] k.t.api.quote.service.KisQuoteService    : [YAHOO QUOTE] symbol=AAPL yahoo=AAPL price=337.76 changeRate=2.75
+2026-12-19T22:36:15.723+09:00  INFO 37792 --- [nio-8080-exec-9] k.t.api.quote.service.KisQuoteService    : KIS WebSocket 연결 시도: trId=H0STCNT0, uri=ws://ops.koreainvestment.com:21000/tryitout/H0STCNT0
+2026-12-19T22:36:15.753+09:00  INFO 37792 --- [       Thread-2] k.t.api.quote.service.KisQuoteService    : KIS WebSocket open: trId=H0STCNT0
+2026-12-19T22:36:15.755+09:00  INFO 37792 --- [nio-8080-exec-9] k.t.api.quote.service.KisQuoteService    : KIS WebSocket 연결 완료: trId=H0STCNT0
+2026-12-19T22:36:15.757+09:00  INFO 37792 --- [nio-8080-exec-9] k.t.api.quote.service.KisQuoteService    : KIS 구독 요청 전송: trId=H0STCNT0, trKey=053800, subscribe=true
+[KIS WS JSON] {"header":{"tr_id":"H0STCNT0","tr_key":"053800","encrypt":"N"},"body":{"rt_cd":"0","msg_cd":"OPSP0000","msg1":"SUBSCRIBE SUCCESS","output":{"iv":"7e0dcfa0d5954281","key":"qvyfomzhkozryvoxjoveybghilrwylip"}}}
+2026-12-19T22:36:15.784+09:00  INFO 37792 --- [ient-3-Worker-2] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=H0STCNT0, msgCd=, msg1=
+2026-12-19T22:36:15.806+09:00  INFO 37792 --- [io-8080-exec-10] k.t.api.quote.service.KisQuoteService    : KIS 구독 요청 전송: trId=H0STCNT0, trKey=BTC, subscribe=true
+[KIS WS JSON] {"header":{"tr_id":"H0STCNT0","tr_key":"BTC","encrypt":"N"},"body":{"rt_cd":"0","msg_cd":"OPSP0000","msg1":"SUBSCRIBE SUCCESS","output":{"iv":"7e0dcfa0d5954281","key":"qvyfomzhkozryvoxjoveybghilrwylip"}}}
+2026-12-19T22:36:15.819+09:00  INFO 37792 --- [ient-3-Worker-2] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=H0STCNT0, msgCd=, msg1=
+[COINGECKO QUOTE] symbol=BTC price=47162.00 changeRate=7.43
+2026-12-19T22:36:16.224+09:00  INFO 37792 --- [io-8080-exec-10] k.t.api.quote.service.KisQuoteService    : [COINGECKO QUOTE] symbol=BTC price=47162.00 changeRate=7.43
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261219223627"}}
+2026-12-19T22:36:26.174+09:00  INFO 37792 --- [ient-3-Worker-2] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261219223637"}}
+2026-12-19T22:36:36.625+09:00  INFO 37792 --- [ient-3-Worker-2] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261219223647"}}
+2026-12-19T22:36:47.080+09:00  INFO 37792 --- [ient-3-Worker-2] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261219223658"}}
+2026-12-19T22:36:57.545+09:00  INFO 37792 --- [ient-3-Worker-2] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=
+[KIS WS JSON] {"header":{"tr_id":"PINGPONG","datetime":"20261219223708"}}
+2026-12-19T22:37:07.956+09:00  INFO 37792 --- [ient-3-Worker-2] k.t.api.quote.service.KisQuoteService    : KIS WS control: trId=PINGPONG, msgCd=, msg1=

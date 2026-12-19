@@ -3,10 +3,54 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { TICKER_DATA, TICKER_CATALOG, CommentItem, formatReturnRate, type TickerItem } from '@/data/tickers';
+import { TICKER_DATA, TICKER_CATALOG, formatReturnRate, type TickerItem } from '@/data/tickers';
 import AuthButton from '@/app/components/AuthButton';
+import NotificationBell from '@/app/components/NotificationBell';
 import { fetchQuoteStatus, formatChangeRate, formatKrwPrice, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
 import { saveRecentView } from '@/app/lib/recentViews';
+import { createNotification } from '@/app/lib/notifications';
+import { createComment, fetchComments, type TickerComment } from '@/app/lib/comments';
+
+type UiComment = {
+  id: number | string;
+  parentId?: number | string | null;
+  author: string;
+  role: 'USER' | 'AI';
+  returnRate?: number | null;
+  content: string;
+  createdAtLabel: string;
+};
+
+function toUiComment(c: TickerComment): UiComment {
+  return {
+    id: c.id,
+    parentId: c.parentId,
+    author: c.authorName,
+    role: c.role === 'AI' ? 'AI' : 'USER',
+    returnRate: c.returnRate,
+    content: c.content,
+    createdAtLabel: formatCommentTime(c.createdAt),
+  };
+}
+
+function formatCommentTime(iso: string | null) {
+  if (!iso) return '-';
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return new Intl.DateTimeFormat('ko-KR', {
+      timeZone: 'Asia/Seoul',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(d);
+  } catch {
+    return iso;
+  }
+}
 
 export default function TickerDetailPage() {
   const params = useParams<{ symbol: string }>();
@@ -74,9 +118,22 @@ export default function TickerDetailPage() {
   const [myReturn, setMyReturn] = useState<number | null>(-30);
 
   // 토론 댓글 상태
-  const [comments, setComments] = useState<CommentItem[]>(ticker.comments);
+  const [comments, setComments] = useState<UiComment[]>(
+    (ticker.comments || []).map((c) => ({
+      id: c.id,
+      parentId: null,
+      author: c.author,
+      role: c.role === '🧚 AI 브리핑' ? 'AI' : 'USER',
+      returnRate: c.returnRate ?? null,
+      content: c.content,
+      createdAtLabel: c.createdAtKst,
+    }))
+  );
   const [question, setQuestion] = useState('');
+  const [replyText, setReplyText] = useState('');
+  const [replyTargetId, setReplyTargetId] = useState<number | string | null>(null);
   const [isAnswering, setIsAnswering] = useState(false);
+  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
 
   const [livePrice, setLivePrice] = useState<string | null>(null);
   const [livePriceKrw, setLivePriceKrw] = useState<string | null>(null);
@@ -202,43 +259,140 @@ export default function TickerDetailPage() {
     setMyReturn(Number.isNaN(parsed) ? null : parsed);
   };
 
-  const handleAsk = (e: React.FormEvent) => {
+  useEffect(() => {
+    let cancelled = false;
+    async function loadComments() {
+      const items = await fetchComments(ticker.symbol, ticker.market);
+      if (cancelled) return;
+      if (items.length > 0) {
+        setComments(items.map(toUiComment));
+      }
+    }
+    void loadComments();
+    return () => {
+      cancelled = true;
+    };
+  }, [ticker.symbol, ticker.market]);
+
+  const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = question.trim();
     if (!trimmed || isAnswering) return;
 
-    const userMsg: CommentItem = {
-      id: `u-${Date.now()}`,
-      author: '투자자',
-      role: '유저',
-      returnRate: myReturn,
-      content: trimmed,
-      createdAtKst: '방금 전 (KST)',
-    };
-
-    setComments((prev) => [...prev, userMsg]);
-    setQuestion('');
     setIsAnswering(true);
+    const savedQuestion = await createComment({
+      symbol: ticker.symbol,
+      market: ticker.market,
+      content: trimmed,
+      returnRate: myReturn,
+      role: 'USER',
+    });
+
+    const questionComment: UiComment = savedQuestion
+      ? toUiComment(savedQuestion)
+      : {
+          id: `u-${Date.now()}`,
+          parentId: null,
+          author: '투자자',
+          role: 'USER',
+          returnRate: myReturn,
+          content: trimmed,
+          createdAtLabel: '방금 전 (KST)',
+        };
+
+    setComments((prev) => [...prev, questionComment]);
+    setQuestion('');
 
     setTimeout(() => {
-      const compareNote =
-        myReturn !== null
-          ? ` 현재 입력하신 수익률(${formatReturnRate(myReturn)}, 1단계·미인증)은 홀더 평균(${formatReturnRate(
-              ticker.avgHolderReturn
-            )})과 비교해 참고하실 수 있습니다.`
-          : '';
+      void (async () => {
+        const compareNote =
+          myReturn !== null
+            ? ` 현재 입력하신 수익률(${formatReturnRate(myReturn)}, 1단계·미인증)은 홀더 평균(${formatReturnRate(
+                ticker.avgHolderReturn
+              )})과 비교해 참고하실 수 있습니다.`
+            : '';
 
-      const aiMsg: CommentItem = {
-        id: `ai-${Date.now()}`,
-        author: 'TickerNet 🧚 AI',
-        role: '🧚 AI 브리핑',
-        returnRate: null,
-        content: `"${trimmed}"에 대한 1초 브리핑입니다. ${ticker.name}(${ticker.symbol})은 ${displayChangeRate} 흐름이며, ${ticker.aiHeadline} 요인이 관찰됩니다.${compareNote}`,
-        createdAtKst: '1초 전 응답 (KST)',
+        const answer = `"${trimmed}"에 대한 1초 브리핑입니다. ${ticker.name}(${ticker.symbol})은 ${displayChangeRate} 흐름이며, ${aiHeadline} 요인이 관찰됩니다.${compareNote}`;
+
+        const savedAi = typeof questionComment.id === 'number'
+          ? await createComment({
+              symbol: ticker.symbol,
+              market: ticker.market,
+              content: answer,
+              parentId: questionComment.id,
+              role: 'AI',
+              authorName: 'TickerNet 🧚 AI',
+            })
+          : null;
+
+        const aiMsg: UiComment = savedAi
+          ? toUiComment(savedAi)
+          : {
+              id: `ai-${Date.now()}`,
+              parentId: questionComment.id,
+              author: 'TickerNet 🧚 AI',
+              role: 'AI',
+              returnRate: null,
+              content: answer,
+              createdAtLabel: '방금 전 (KST)',
+            };
+        setComments((prev) => [...prev, aiMsg]);
+        setIsAnswering(false);
+
+        await createNotification({
+          type: 'message',
+          title: '🧚 AI 답변이 도착했습니다',
+          body: `${ticker.name} 질문에 대한 답변: ${answer}`.slice(0, 120),
+          targetUrl: `/ticker/${encodeURIComponent(ticker.symbol)}`,
+        });
+      })();
+    }, 800);
+  };
+
+  const handleReplySubmit = async (parent: UiComment) => {
+    const trimmed = replyText.trim();
+    if (!trimmed || isSubmittingReply) return;
+    if (typeof parent.id !== 'number') {
+      // static/local comment: local-only reply
+      const localReply: UiComment = {
+        id: `r-${Date.now()}`,
+        parentId: parent.id,
+        author: '투자자',
+        role: 'USER',
+        returnRate: myReturn,
+        content: trimmed,
+        createdAtLabel: '방금 전 (KST)',
       };
-      setComments((prev) => [...prev, aiMsg]);
-      setIsAnswering(false);
-    }, 1000);
+      setComments((prev) => [...prev, localReply]);
+      setReplyText('');
+      setReplyTargetId(null);
+      return;
+    }
+
+    setIsSubmittingReply(true);
+    const saved = await createComment({
+      symbol: ticker.symbol,
+      market: ticker.market,
+      content: trimmed,
+      parentId: parent.id,
+      returnRate: myReturn,
+      role: 'USER',
+    });
+    const reply: UiComment = saved
+      ? toUiComment(saved)
+      : {
+          id: `r-${Date.now()}`,
+          parentId: parent.id,
+          author: '투자자',
+          role: 'USER',
+          returnRate: myReturn,
+          content: trimmed,
+          createdAtLabel: '방금 전 (KST)',
+        };
+    setComments((prev) => [...prev, reply]);
+    setReplyText('');
+    setReplyTargetId(null);
+    setIsSubmittingReply(false);
   };
 
   const matchedBucket =
@@ -255,6 +409,7 @@ export default function TickerDetailPage() {
           </Link>
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-slate-500">TickerNet 상세 분석</span>
+            <NotificationBell />
             <AuthButton />
           </div>
         </div>
@@ -430,34 +585,99 @@ export default function TickerDetailPage() {
           </form>
 
           <div className="mt-6 space-y-3">
-            {comments.map((comment) => {
-              const isAi = comment.role === '🧚 AI 브리핑';
+            {comments.filter((c) => !c.parentId).map((comment) => {
+              const isAi = comment.role === 'AI';
+              const replies = comments.filter((r) => String(r.parentId ?? '') === String(comment.id));
+              const isReplyOpen = String(replyTargetId ?? '') === String(comment.id);
               return (
-                <div
-                  key={comment.id}
-                  className={`rounded-xl border p-4 ${
-                    isAi
-                      ? 'border-blue-200 bg-blue-50/50'
-                      : 'border-slate-200 bg-white'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900">{comment.author}</span>
-                      {isAi && (
-                        <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                          AI
-                        </span>
-                      )}
-                      {!isAi && comment.returnRate !== null && comment.returnRate !== undefined && (
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                          1단계·미인증 {formatReturnRate(comment.returnRate)}
-                        </span>
-                      )}
+                <div key={comment.id} className="space-y-2">
+                  <div
+                    className={`rounded-xl border p-4 ${
+                      isAi
+                        ? 'border-blue-200 bg-blue-50/50'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900">{comment.author}</span>
+                        {isAi && (
+                          <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                            AI
+                          </span>
+                        )}
+                        {!isAi && comment.returnRate !== null && comment.returnRate !== undefined && (
+                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                            1단계·미인증 {formatReturnRate(comment.returnRate)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-slate-400">{comment.createdAtLabel}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyTargetId((prev) => (String(prev ?? '') === String(comment.id) ? null : comment.id));
+                            setReplyText('');
+                          }}
+                          className="font-semibold text-blue-600 hover:underline"
+                        >
+                          답글
+                        </button>
+                      </div>
                     </div>
-                    <span className="text-slate-400">{comment.createdAtKst}</span>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-700">{comment.content}</p>
+
+                    {isReplyOpen && (
+                      <div className="mt-3 flex gap-2">
+                        <input
+                          type="text"
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          placeholder="답글을 입력하세요"
+                          className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={isSubmittingReply}
+                          onClick={() => void handleReplySubmit(comment)}
+                          className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                        >
+                          {isSubmittingReply ? '등록 중...' : '답글 등록'}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-700">{comment.content}</p>
+
+                  {replies.length > 0 && (
+                    <div className="ml-4 space-y-2 border-l-2 border-slate-100 pl-3">
+                      {replies.map((reply) => {
+                        const replyIsAi = reply.role === 'AI';
+                        return (
+                          <div
+                            key={reply.id}
+                            className={`rounded-xl border p-3 ${
+                              replyIsAi ? 'border-blue-200 bg-blue-50/40' : 'border-slate-200 bg-slate-50/60'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-2">
+                                <span className="font-semibold text-slate-500">↳ 답글</span>
+                                <span className="font-bold text-slate-900">{reply.author}</span>
+                                {replyIsAi && (
+                                  <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                    AI
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-slate-400">{reply.createdAtLabel}</span>
+                            </div>
+                            <p className="mt-2 text-sm leading-relaxed text-slate-700">{reply.content}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}
