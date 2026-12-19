@@ -10,19 +10,21 @@ public class WebCorsConfig implements WebMvcConfigurer {
 
     private final String[] allowedOrigins;
 
-    public WebCorsConfig(@Value("${tickernet.cors.allowed-origins:http://localhost:3000}") String allowedOrigins) {
+    public WebCorsConfig(
+            @Value("${tickernet.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,https://tickernet.vercel.app,https://*.vercel.app}") String allowedOrigins
+    ) {
         this.allowedOrigins = allowedOrigins.split("\\s*,\\s*");
     }
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**")
-                .allowedOrigins(allowedOrigins)
+                .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*");
 
         registry.addMapping("/users/**")
-                .allowedOrigins(allowedOrigins)
+                .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*");
     }
