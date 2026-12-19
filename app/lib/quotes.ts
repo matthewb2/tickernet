@@ -172,3 +172,50 @@ export function isPositiveChange(rate: string | null | undefined, sign: string |
   }
   return null;
 }
+
+export function formatQuoteTime(time: string | null | undefined): string | null {
+  if (!time) return null;
+  const raw = String(time).trim();
+  if (!raw) return null;
+
+  // ISO string (e.g. CoinGecko)
+  if (raw.includes('T') || raw.includes('-')) {
+    const d = new Date(raw);
+    if (!Number.isNaN(d.getTime())) return formatKstDateTime(d);
+  }
+
+  // Unix seconds/millis (e.g. Yahoo)
+  if (/^\d{10,13}$/.test(raw)) {
+    const n = Number(raw);
+    const ms = raw.length === 13 ? n : n * 1000;
+    const d = new Date(ms);
+    if (!Number.isNaN(d.getTime())) return formatKstDateTime(d);
+  }
+
+  // KIS HHMMSS
+  if (/^\d{6}$/.test(raw)) {
+    const hh = raw.slice(0, 2);
+    const mm = raw.slice(2, 4);
+    const ss = raw.slice(4, 6);
+    const now = new Date();
+    const y = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    return `${y.replace(/-/g, '.')} ${hh}:${mm}:${ss}`;
+  }
+
+  return raw;
+}
+
+function formatKstDateTime(d: Date): string {
+  const parts = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}.${get('month')}.${get('day')} ${get('hour')}:${get('minute')}:${get('second')}`;
+}

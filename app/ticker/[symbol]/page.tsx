@@ -6,10 +6,11 @@ import { useParams } from 'next/navigation';
 import { TICKER_DATA, TICKER_CATALOG, formatReturnRate, type TickerItem } from '@/data/tickers';
 import AuthButton from '@/app/components/AuthButton';
 import NotificationBell from '@/app/components/NotificationBell';
-import { fetchQuoteStatus, formatChangeRate, formatKrwPrice, formatPrice, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
+import { fetchQuoteStatus, formatChangeRate, formatKrwPrice, formatPrice, formatQuoteTime, isPositiveChange, subscribeQuote } from '@/app/lib/quotes';
 import { saveRecentView } from '@/app/lib/recentViews';
 import { createNotification } from '@/app/lib/notifications';
 import { createComment, fetchComments, type TickerComment } from '@/app/lib/comments';
+import PriceChart from '@/app/components/PriceChart';
 
 type UiComment = {
   id: number | string;
@@ -139,6 +140,7 @@ export default function TickerDetailPage() {
   const [livePriceKrw, setLivePriceKrw] = useState<string | null>(null);
   const [liveChangeRate, setLiveChangeRate] = useState<string | null>(null);
   const [liveIsPositive, setLiveIsPositive] = useState<boolean | null>(null);
+  const [livePriceTime, setLivePriceTime] = useState<string | null>(null);
   const livePriceRef = useRef<string | null>(null);
   const liveChangeRateRef = useRef<string | null>(null);
 
@@ -150,12 +152,13 @@ export default function TickerDetailPage() {
   useEffect(() => {
     let cancelled = false;
 
-    const apply = (q: { price: string | null; changeRate: string | null; changeSign: string | null; priceKrw?: string | null } | null) => {
+    const apply = (q: { price: string | null; changeRate: string | null; changeSign: string | null; priceKrw?: string | null; time?: string | null } | null) => {
       if (cancelled || !q || !q.price) return;
       const p = formatPrice(q.price, ticker.market);
       const krw = formatKrwPrice(q.priceKrw);
       const c = formatChangeRate(q.changeRate);
       const pos = isPositiveChange(q.changeRate, q.changeSign);
+      const t = formatQuoteTime(q.time);
       if (p) {
         setLivePrice(p);
         livePriceRef.current = p;
@@ -166,6 +169,7 @@ export default function TickerDetailPage() {
         liveChangeRateRef.current = c;
       }
       if (pos !== null) setLiveIsPositive(pos);
+      if (t) setLivePriceTime(t);
     };
 
     async function load() {
@@ -441,6 +445,9 @@ export default function TickerDetailPage() {
               >
                 {displayChangeRate}
               </div>
+              {livePriceTime && (
+                <div className="mt-1 text-xs text-slate-400">{livePriceTime} 기준</div>
+              )}
             </div>
           </div>
 
@@ -463,6 +470,22 @@ export default function TickerDetailPage() {
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{aiSummary}</p>
               </>
             )}
+          </div>
+        </section>
+
+        {/* 가격 차트 */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">가격 차트</h2>
+              <p className="mt-1 text-xs text-slate-500">최근 3개월 기준 가격 추이</p>
+            </div>
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+              {ticker.market}
+            </span>
+          </div>
+          <div className="mt-4">
+            <PriceChart symbol={ticker.symbol} market={ticker.market} />
           </div>
         </section>
 

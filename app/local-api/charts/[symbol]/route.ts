@@ -1,0 +1,116 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+export const runtime = 'nodejs';
+
+type CandlePoint = { time: string; open: number; high: number; low: number; close: number };
+
+function toIsoDate(ts: number) {
+  const ms = ts > 10_000_000_000 ? ts : ts * 1000;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function dedupeAndSort(points: CandlePoint[]) {
+  const map = new Map<string, CandlePoint>();
+  for (const p of points) map.set(p.time, p);
+  return Array.from(map.values()).sort((a, b) => a.time.localeCompare(b.time));
+}
+
+async function fetchYahoo(symbol: string, market: string): Promise<CandlePoint[]> {
+  let yahooSymbol = symbol;
+  const m = market.toUpperCase();
+  if (m === 'KOSPI') yahooSymbol = `${symbol}.KS`;
+  else if (m === 'KOSDAQ') yahooSymbol = `${symbol}.KQ`;
+  else if (m === 'US') yahooSymbol = symbol.toUpperCase();
+
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=3mo`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+    cache: 'no-store',
+  });
+  if (!res.ok) return [];
+  const json = await res.json();
+  const result = json?.chart?.result?.[0];
+  const timestamps: number[] = result?.timestamp ?? [];
+  const quote = result?.indicators?.quote?.[0] ?? {};
+  const opens: Array<number | null> = quote.open ?? [];
+  const highs: Array<number | null> = quote.high ?? [];
+  const lows: Array<number | null> = quote.low ?? [];
+  const closes: Array<number | null> = quote.close ?? [];
+
+  const out: CandlePoint[] = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    const close = closes[i];
+    if (close == null || !Number.isFinite(close)) continue;
+    const open = opens[i];
+    const high = highs[i];
+    const low = lows[i];
+    out.push({
+      time: toIsoDate(timestamps[i]),
+      open: Number.isFinite(open as number) ? Number(open) : Number(close),
+      high: Number.isFinite(high as number) ? Number(high) : Number(close),
+      low: Number.isFinite(low as number) ? Number(low) : Number(close),
+      close: Number(close),
+    });
+  }
+  return dedupeAndSort(out);
+}
+
+const COINGECKO_IDS: Record<string, string> = {
+  btc: 'bitcoin',
+  eth: 'ethereum',
+  xrp: 'ripple',
+  sol: 'solana',
+  bnb: 'binancecoin',
+  doge: 'dogecoin',
+  ada: 'cardano',
+  trx: 'tron',
+  usdc: 'usd-coin',
+  usdt: 'tether',
+};
+
+async function fetchCoinGecko(symbol: string): Promise<CandlePoint[]> {
+  const s = symbol.toLowerCase();
+  const id = COINGECKO_IDS[s] ?? s;
+  // OHLC endpoint (1/7/14/30/90/180/365 days)
+  const url = `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/ohlc?vs_currency=usd&days=90`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+    cache: 'no-store',
+  });
+  if (!res.ok) return [];
+  const json = await res.json();
+  const rows: Array<[number, number, number, number, number]> = Array.isArray(json) ? json : [];
+  const out: CandlePoint[] = [];
+  for (const row of rows) {
+    const [ts, open, high, low, close] = row;
+    if (![open, high, low, close].every((v) => Number.isFinite(v))) continue;
+    out.push({ time: toIsoDate(ts), open, high, low, close });
+  }
+  return dedupeAndSort(out);
+}
+
+export async function GET(
+  _req: NextRequest,
+  ctx: { params: Promise<{ symbol: string }> }
+) {
+  try {
+    const { symbol } = await ctx.params;
+    const market = (_req.nextUrl.searchParams.get('market') || '').toUpperCase();
+    const candles = market === 'CRYPTO'
+      ? await fetchCoinGecko(symbol)
+      : await fetchYahoo(symbol, market);
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        symbol: symbol.toUpperCase(),
+        market,
+        candles,
+        // backward compat
+        points: candles.map((c) => ({ time: c.time, value: c.close })),
+      },
+    });
+  } catch (e: any) {
+    return NextResponse.json({ success: false, error: { message: e?.message ?? 'chart error' } }, { status: 500 });
+  }
+}
