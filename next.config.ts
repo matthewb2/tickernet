@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080").replace(/\/$/, "");
+const rawApiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080").trim();
+const withProtocol = /^https?:\/\//i.test(rawApiBase)
+  ? rawApiBase
+  : `${/localhost|127\.0\.0\.1/.test(rawApiBase) ? 'http' : 'https'}://${rawApiBase}`;
+const API_BASE = withProtocol.replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
   async rewrites() {
