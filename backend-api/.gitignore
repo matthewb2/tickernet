@@ -12,3 +12,4 @@ bin/
 .vscode/
 target/
 HELP.md
+*.log

@@ -4,6 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 
 type CandlePoint = { time: string; open: number; high: number; low: number; close: number };
 type ChartType = 'candle' | 'area';
+type Period = 'day' | 'week' | 'month' | 'year';
+
+const PERIOD_OPTIONS: { value: Period; label: string }[] = [
+  { value: 'day', label: '일' },
+  { value: 'week', label: '주' },
+  { value: 'month', label: '월' },
+  { value: 'year', label: '년' },
+];
 
 export default function PriceChart({
   symbol,
@@ -17,6 +25,7 @@ export default function PriceChart({
   const [empty, setEmpty] = useState(false);
   const [candles, setCandles] = useState<CandlePoint[]>([]);
   const [chartType, setChartType] = useState<ChartType>('candle');
+  const [period, setPeriod] = useState<Period>('day');
 
   useEffect(() => {
     let disposed = false;
@@ -24,7 +33,10 @@ export default function PriceChart({
       setLoading(true);
       setEmpty(false);
       try {
-        const res = await fetch(`/local-api/charts/${encodeURIComponent(symbol)}?market=${encodeURIComponent(market)}`, { cache: 'no-store' });
+        const res = await fetch(
+          `/local-api/charts/${encodeURIComponent(symbol)}?market=${encodeURIComponent(market)}&period=${period}`,
+          { cache: 'no-store' }
+        );
         const json = await res.json();
         const next: CandlePoint[] = json?.data?.candles ?? [];
         if (disposed) return;
@@ -43,7 +55,7 @@ export default function PriceChart({
     return () => {
       disposed = true;
     };
-  }, [symbol, market]);
+  }, [symbol, market, period]);
 
   useEffect(() => {
     if (!containerRef.current || candles.length === 0) return;
@@ -116,40 +128,62 @@ export default function PriceChart({
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => setChartType('candle')}
-          title="캔들 차트"
-          aria-label="캔들 차트"
-          className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition ${
-            chartType === 'candle'
-              ? 'border-blue-600 bg-blue-50 text-blue-700'
-              : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
-          }`}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M7 4v3M7 17v3M17 4v3M17 17v3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
-            <rect x="5" y="7" width="4" height="10" rx="1" stroke="currentColor" strokeWidth="1.6"/>
-            <rect x="15" y="7" width="4" height="10" rx="1" stroke="currentColor" strokeWidth="1.6"/>
-          </svg>
-        </button>
-        <button
-          type="button"
-          onClick={() => setChartType('area')}
-          title="라인 차트"
-          aria-label="라인 차트"
-          className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition ${
-            chartType === 'area'
-              ? 'border-blue-600 bg-blue-50 text-blue-700'
-              : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
-          }`}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M4 16l5-6 4 4 7-8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-            <path d="M14 6h6v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        </button>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          {PERIOD_OPTIONS.map((opt) => {
+            const active = period === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setPeriod(opt.value)}
+                className={`min-w-8 rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setChartType('candle')}
+            title="캔들 차트"
+            aria-label="캔들 차트"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition ${
+              chartType === 'candle'
+                ? 'border-blue-600 bg-blue-50 text-blue-700'
+                : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+            }`}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M7 4v3M7 17v3M17 4v3M17 17v3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
+              <rect x="5" y="7" width="4" height="10" rx="1" stroke="currentColor" strokeWidth="1.6"/>
+              <rect x="15" y="7" width="4" height="10" rx="1" stroke="currentColor" strokeWidth="1.6"/>
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setChartType('area')}
+            title="라인 차트"
+            aria-label="라인 차트"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition ${
+              chartType === 'area'
+                ? 'border-blue-600 bg-blue-50 text-blue-700'
+                : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+            }`}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 16l5-6 4 4 7-8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M14 6h6v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div className="relative">

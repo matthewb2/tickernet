@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 export const runtime = 'nodejs';
 
 type CandlePoint = { time: string; open: number; high: number; low: number; close: number };
+type Period = 'day' | 'week' | 'month' | 'year';
 
 function toIsoDate(ts: number) {
   const ms = ts > 10_000_000_000 ? ts : ts * 1000;
@@ -15,14 +16,25 @@ function dedupeAndSort(points: CandlePoint[]) {
   return Array.from(map.values()).sort((a, b) => a.time.localeCompare(b.time));
 }
 
-async function fetchYahoo(symbol: string, market: string): Promise<CandlePoint[]> {
+function normalizePeriod(v: string | null): Period {
+  if (v === 'week' || v === 'month' || v === 'year' || v === 'day') return v;
+  return 'day';
+}
+
+async function fetchYahoo(symbol: string, market: string, period: Period): Promise<CandlePoint[]> {
   let yahooSymbol = symbol;
   const m = market.toUpperCase();
   if (m === 'KOSPI') yahooSymbol = `${symbol}.KS`;
   else if (m === 'KOSDAQ') yahooSymbol = `${symbol}.KQ`;
   else if (m === 'US') yahooSymbol = symbol.toUpperCase();
 
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=3mo`;
+  const config =
+    period === 'year' ? { interval: '1wk', range: '10y' } :
+    period === 'month' ? { interval: '1mo', range: '5y' } :
+    period === 'week' ? { interval: '1wk', range: '2y' } :
+    { interval: '1d', range: '3mo' };
+
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=${config.interval}&range=${config.range}`;
   const res = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
     cache: 'no-store',
@@ -68,11 +80,12 @@ const COINGECKO_IDS: Record<string, string> = {
   usdt: 'tether',
 };
 
-async function fetchCoinGecko(symbol: string): Promise<CandlePoint[]> {
+async function fetchCoinGecko(symbol: string, period: Period): Promise<CandlePoint[]> {
   const s = symbol.toLowerCase();
   const id = COINGECKO_IDS[s] ?? s;
-  // OHLC endpoint (1/7/14/30/90/180/365 days)
-  const url = `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/ohlc?vs_currency=usd&days=90`;
+  // CoinGecko OHLC supports 1/7/14/30/90/180/365/max (candle granularity auto-selected)
+  const days = period === 'year' ? 'max' : period === 'month' ? 'max' : period === 'week' ? '365' : '90';
+  const url = `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/ohlc?vs_currency=usd&days=${days}`;
   const res = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
     cache: 'no-store',
@@ -96,17 +109,18 @@ export async function GET(
   try {
     const { symbol } = await ctx.params;
     const market = (_req.nextUrl.searchParams.get('market') || '').toUpperCase();
+    const period = normalizePeriod(_req.nextUrl.searchParams.get('period'));
     const candles = market === 'CRYPTO'
-      ? await fetchCoinGecko(symbol)
-      : await fetchYahoo(symbol, market);
+      ? await fetchCoinGecko(symbol, period)
+      : await fetchYahoo(symbol, market, period);
 
     return NextResponse.json({
       success: true,
       data: {
         symbol: symbol.toUpperCase(),
         market,
+        period,
         candles,
-        // backward compat
         points: candles.map((c) => ({ time: c.time, value: c.close })),
       },
     });

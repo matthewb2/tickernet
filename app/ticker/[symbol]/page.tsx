@@ -20,6 +20,7 @@ import { createNotification } from '@/app/lib/notifications';
 import { createComment, fetchComments, type TickerComment } from '@/app/lib/comments';
 import PriceChart from '@/app/components/PriceChart';
 import { apiUrl } from '@/app/lib/apiBase';
+import { RefreshCw } from 'lucide-react';
 
 type BriefingData = { headline?: string; summary?: string; updatedAtKst?: string };
 const BRIEFING_FALLBACK_TTL_MS = 5 * 60 * 1000;
@@ -142,6 +143,7 @@ export default function TickerDetailPage() {
     }))
   );
   const [question, setQuestion] = useState('');
+  const [postCategory, setPostCategory] = useState<'AI' | 'GENERAL'>('AI');
   const [replyText, setReplyText] = useState('');
   const [replyTargetId, setReplyTargetId] = useState<number | string | null>(null);
   const [isAnswering, setIsAnswering] = useState(false);
@@ -222,78 +224,70 @@ export default function TickerDetailPage() {
     }
   }, [ticker.symbol, ticker.market, ticker.name]);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadBriefing = async (forceRefresh = false) => {
+    try {
+      setAiLoading(true);
+      const params = new URLSearchParams({
+        name: ticker.name,
+        market: ticker.market,
+        price: livePriceRef.current ?? ticker.price,
+        changeRate: liveChangeRateRef.current ?? ticker.changeRate,
+        ...(forceRefresh ? { refresh: '1' } : {}),
+      });
+      const q = params.toString();
+      const key = `${ticker.market.toUpperCase()}:${ticker.symbol.toUpperCase()}`;
+      const backendUrl = apiUrl(`/api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`);
+      const localUrl = `/local-api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`;
 
-    async function loadBriefing() {
+      let data: BriefingData | null = null;
+      let backendStatus = 0;
       try {
-        const params = new URLSearchParams({
-          name: ticker.name,
-          market: ticker.market,
-          price: livePriceRef.current ?? ticker.price,
-          changeRate: liveChangeRateRef.current ?? ticker.changeRate,
-        });
-        const q = params.toString();
-        const key = `${ticker.market.toUpperCase()}:${ticker.symbol.toUpperCase()}`;
-        const backendUrl = apiUrl(`/api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`);
-        const localUrl = `/local-api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`;
-
-        let data: BriefingData | null = null;
-
-        // 1차: 백엔드(서버 캐시)
-        let backendStatus = 0;
-        try {
-          const res = await fetch(backendUrl, { cache: 'no-store' });
-          backendStatus = res.status;
-          const json = await res.json().catch(() => null);
-          if (res.ok && json?.success && json.data) {
-            data = json.data;
-          }
-        } catch {
-          // backend unavailable
+        const res = await fetch(backendUrl, { cache: 'no-store' });
+        backendStatus = res.status;
+        const json = await res.json().catch(() => null);
+        if (res.ok && json?.success && json.data) {
+          data = json.data;
         }
+      } catch {
+        // backend unavailable
+      }
 
-        // 2차: 백엔드가 404이거나 실패한 경우에만 프런트 폴백(단기 캐시)
-        if (!data) {
-          const cached = briefingFallbackCache.get(key);
-          if (cached && Date.now() - cached.at < BRIEFING_FALLBACK_TTL_MS) {
-            data = cached.data;
-          } else {
-            const shouldFallback = backendStatus === 404 || backendStatus === 0 || backendStatus >= 500;
-            if (shouldFallback) {
-              try {
-                const res = await fetch(localUrl, { cache: 'no-store' });
-                const json = await res.json().catch(() => null);
-                const localData = (json?.data ?? null) as BriefingData | null;
-                if (res.ok && localData?.headline) {
-                  data = localData;
-                  briefingFallbackCache.set(key, { data: localData, at: Date.now() });
-                }
-              } catch {
-                // ignore
+      if (!data) {
+        const cached = !forceRefresh ? briefingFallbackCache.get(key) : undefined;
+        if (cached && Date.now() - cached.at < BRIEFING_FALLBACK_TTL_MS) {
+          data = cached.data;
+        } else {
+          const shouldFallback = backendStatus === 404 || backendStatus === 0 || backendStatus >= 500;
+          if (shouldFallback) {
+            try {
+              const res = await fetch(localUrl, { cache: 'no-store' });
+              const json = await res.json().catch(() => null);
+              const localData = (json?.data ?? null) as BriefingData | null;
+              if (res.ok && localData?.headline) {
+                data = localData;
+                briefingFallbackCache.set(key, { data: localData, at: Date.now() });
               }
+            } catch {
+              // ignore
             }
           }
         }
-
-        if (!cancelled && data) {
-          setAiHeadline(data.headline || ticker.aiHeadline);
-          setAiSummary(data.summary || ticker.aiSummary);
-          setAiUpdatedAt(data.updatedAtKst || ticker.updatedAtKst);
-        }
-      } catch {
-        // fallback to static
-      } finally {
-        if (!cancelled) setAiLoading(false);
       }
+
+      if (data) {
+        setAiHeadline(data.headline || ticker.aiHeadline);
+        setAiSummary(data.summary || ticker.aiSummary);
+        setAiUpdatedAt(data.updatedAtKst || ticker.updatedAtKst);
+      }
+    } catch {
+      // fallback to static
+    } finally {
+      setAiLoading(false);
     }
+  };
 
-    setAiLoading(true);
-    void loadBriefing();
-
-    return () => {
-      cancelled = true;
-    };
+  useEffect(() => {
+    void loadBriefing(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticker.symbol]);
 
@@ -322,6 +316,30 @@ export default function TickerDetailPage() {
     e.preventDefault();
     const trimmed = question.trim();
     if (!trimmed || isAnswering) return;
+
+    if (postCategory === 'GENERAL') {
+      const saved = await createComment({
+        symbol: ticker.symbol,
+        market: ticker.market,
+        content: trimmed,
+        returnRate: myReturn,
+        role: 'USER',
+      });
+      const newComment: UiComment = saved
+        ? toUiComment(saved)
+        : {
+            id: `u-${Date.now()}`,
+            parentId: null,
+            author: '투자자',
+            role: 'USER',
+            returnRate: myReturn,
+            content: trimmed,
+            createdAtLabel: '방금 전 (KST)',
+          };
+      setComments((prev) => [...prev, newComment]);
+      setQuestion('');
+      return;
+    }
 
     setIsAnswering(true);
     const savedQuestion = await createComment({
@@ -367,7 +385,7 @@ export default function TickerDetailPage() {
                 content: answer,
                 parentId: questionComment.id,
                 role: 'AI',
-                authorName: 'TickerNet 🧚 AI',
+                authorName: 'TickerNet 🧚',
               })
             : null;
 
@@ -376,7 +394,7 @@ export default function TickerDetailPage() {
           : {
               id: `ai-${Date.now()}`,
               parentId: questionComment.id,
-              author: 'TickerNet 🧚 AI',
+              author: 'TickerNet 🧚',
               role: 'AI',
               returnRate: null,
               content: answer,
@@ -387,7 +405,7 @@ export default function TickerDetailPage() {
 
         await createNotification({
           type: 'message',
-          title: '🧚 AI 답변이 도착했습니다',
+          title: '🧚 답변이 도착했습니다',
           body: `${ticker.name} 질문에 대한 답변: ${answer}`.slice(0, 120),
           targetUrl: `/ticker/${encodeURIComponent(ticker.symbol)}`,
         });
@@ -449,8 +467,11 @@ export default function TickerDetailPage() {
     <div className="min-h-screen bg-white text-slate-900">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3">
-          <Link href="/" className="text-sm font-semibold text-blue-600 hover:underline">
-            ← 전체 브리핑 피드
+          <Link href="/" className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900" aria-label="메인으로 이동">
+            <img src="/favicon.svg" alt="TickerNet" className="h-8 w-8 sm:hidden" />
+            <span className="hidden sm:inline">
+              TickerNet <span className="text-blue-600">티커넷</span>
+            </span>
           </Link>
           <div className="flex items-center gap-3">
             <span className="hidden text-sm text-slate-500 sm:inline">TickerNet 상세 분석</span>
@@ -508,9 +529,21 @@ export default function TickerDetailPage() {
           <div className="mt-5 border-l-2 border-blue-600 pl-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-blue-700">
               <span className="font-bold">🧚 AI 실시간 원인 브리핑</span>
-              <span className="text-slate-500">
-                {aiLoading ? '생성 중...' : `기준: ${aiUpdatedAt}`}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">
+                  {aiLoading ? '생성 중...' : `기준: ${aiUpdatedAt}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void loadBriefing(true)}
+                  disabled={aiLoading}
+                  aria-label="브리핑 새로고침"
+                  title="브리핑 새로고침"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-blue-200 bg-white text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
             </div>
 
             {aiLoading ? (
@@ -560,7 +593,7 @@ export default function TickerDetailPage() {
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">가격 차트</h2>
-                    <p className="text-sm text-slate-500">최근 3개월 기준 가격 추이</p>
+                    <p className="text-sm text-slate-500">기간별 가격 추이</p>
                   </div>
                   <span className="text-sm font-medium text-slate-500">{ticker.market}</span>
                 </div>
@@ -666,20 +699,52 @@ export default function TickerDetailPage() {
                   </p>
                 </div>
 
+                <div className="mb-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPostCategory('AI')}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      postCategory === 'AI'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    AI 질문
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPostCategory('GENERAL')}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      postCategory === 'GENERAL'
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    일반
+                  </button>
+                  <span className="text-xs text-slate-400">
+                    {postCategory === 'AI' ? 'AI가 질문에 답변합니다' : '일반 댓글로 등록됩니다'}
+                  </span>
+                </div>
+
                 <form onSubmit={handleAsk} className="flex gap-2">
                   <input
                     type="text"
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
-                    placeholder={`오늘 ${ticker.name} 무엇 때문에 오르고 있나요?`}
+                    placeholder={postCategory === 'AI'
+                      ? `오늘 ${ticker.name} 무엇 때문에 오르고 있나요?`
+                      : `${ticker.name}에 대한 의견을 남겨주세요`}
                     className="flex-1 border-b-2 border-slate-300 bg-transparent px-2 py-2.5 text-[15px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={isAnswering}
-                    className="bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
+                    className={`px-5 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50 ${
+                      postCategory === 'AI' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-slate-900 hover:bg-slate-800'
+                    }`}
                   >
-                    {isAnswering ? '🧚 AI 분석 중...' : '질문하기'}
+                    {isAnswering ? '🧚 AI 분석 중...' : postCategory === 'AI' ? '질문하기' : '등록'}
                   </button>
                 </form>
 
