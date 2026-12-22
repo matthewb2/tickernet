@@ -455,17 +455,17 @@ export default function TickerDetailPage() {
 
       <main className="mx-auto max-w-5xl divide-y divide-slate-200 px-6 py-5">
         <section className="pb-6">
-          <div className="flex flex-wrap items-start justify-between gap-6">
-            <div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
               <div className="flex items-center gap-2 text-sm">
                 <span className="font-semibold text-slate-700">{ticker.market}</span>
                 <span className="text-slate-300">·</span>
                 <span className="font-mono text-slate-500">{ticker.symbol}</span>
               </div>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{ticker.name}</h1>
+              <h1 className="mt-1 truncate text-2xl font-bold tracking-tight text-slate-900">{ticker.name}</h1>
             </div>
 
-            <div className="text-right">
+            <div className="shrink-0 text-right">
               {displayPrice ? (
                 <div className="text-2xl font-bold tabular-nums text-slate-900">{displayPrice}</div>
               ) : (
