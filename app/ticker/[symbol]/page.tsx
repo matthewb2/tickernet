@@ -23,6 +23,7 @@ import { apiUrl } from '@/app/lib/apiBase';
 import { RefreshCw } from 'lucide-react';
 
 type BriefingData = { headline?: string; summary?: string; updatedAtKst?: string };
+
 const BRIEFING_FALLBACK_TTL_MS = 5 * 60 * 1000;
 const briefingFallbackCache = new Map<string, { data: BriefingData; at: number }>();
 
@@ -224,7 +225,7 @@ export default function TickerDetailPage() {
     }
   }, [ticker.symbol, ticker.market, ticker.name]);
 
-  const loadBriefing = async (forceRefresh = false) => {
+  const loadBriefing = async (forceRefresh = true) => {
     try {
       setAiLoading(true);
       const params = new URLSearchParams({
@@ -235,7 +236,6 @@ export default function TickerDetailPage() {
         ...(forceRefresh ? { refresh: '1' } : {}),
       });
       const q = params.toString();
-      const key = `${ticker.market.toUpperCase()}:${ticker.symbol.toUpperCase()}`;
       const backendUrl = apiUrl(`/api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`);
       const localUrl = `/local-api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`;
 
@@ -280,6 +280,10 @@ export default function TickerDetailPage() {
     }
   };
 
+  useEffect(() => {
+    void loadBriefing(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ticker.symbol]);
   useEffect(() => {
     void loadBriefing(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -4,6 +4,8 @@ import kr.tickernet.api.briefing.dto.BriefingDtos;
 import kr.tickernet.api.briefing.service.BriefingCacheService;
 import kr.tickernet.api.briefing.service.BriefingService;
 import kr.tickernet.api.common.api.ApiResponse;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -19,7 +21,7 @@ public class BriefingController {
     }
 
     @GetMapping("/{symbol}")
-    public ApiResponse<BriefingDtos.BriefingResponse> getBriefing(
+    public ResponseEntity<ApiResponse<BriefingDtos.BriefingResponse>> getBriefing(
             @PathVariable String symbol,
             @RequestParam(required = false, defaultValue = "") String name,
             @RequestParam(required = false, defaultValue = "") String market,
@@ -28,6 +30,10 @@ public class BriefingController {
             @RequestParam(required = false, defaultValue = "false") boolean refresh
     ) {
         // 테스트 단계: 캐시 사용하지 않고 항상 새로 생성
-        return ApiResponse.ok(briefingService.generate(symbol, name, market, price, changeRate));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().mustRevalidate())
+                .header("Pragma", "no-cache")
+                .header("Expires", "0")
+                .body(ApiResponse.ok(briefingService.generate(symbol, name, market, price, changeRate)));
     }
 }
