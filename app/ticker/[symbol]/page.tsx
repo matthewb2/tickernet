@@ -253,23 +253,17 @@ export default function TickerDetailPage() {
       }
 
       if (!data) {
-        const cached = !forceRefresh ? briefingFallbackCache.get(key) : undefined;
-        if (cached && Date.now() - cached.at < BRIEFING_FALLBACK_TTL_MS) {
-          data = cached.data;
-        } else {
-          const shouldFallback = backendStatus === 404 || backendStatus === 0 || backendStatus >= 500;
-          if (shouldFallback) {
-            try {
-              const res = await fetch(localUrl, { cache: 'no-store' });
-              const json = await res.json().catch(() => null);
-              const localData = (json?.data ?? null) as BriefingData | null;
-              if (res.ok && localData?.headline) {
-                data = localData;
-                briefingFallbackCache.set(key, { data: localData, at: Date.now() });
-              }
-            } catch {
-              // ignore
+        const shouldFallback = backendStatus === 404 || backendStatus === 0 || backendStatus >= 500;
+        if (shouldFallback) {
+          try {
+            const res = await fetch(localUrl, { cache: 'no-store' });
+            const json = await res.json().catch(() => null);
+            const localData = (json?.data ?? null) as BriefingData | null;
+            if (res.ok && localData?.headline) {
+              data = localData;
             }
+          } catch {
+            // ignore
           }
         }
       }

@@ -27,10 +27,7 @@ public class BriefingController {
             @RequestParam(required = false, defaultValue = "") String changeRate,
             @RequestParam(required = false, defaultValue = "false") boolean refresh
     ) {
-        return ApiResponse.ok(
-                briefingCacheService.getIfFresh(market, symbol, refresh)
-                        .orElseGet(() -> briefingCacheService.getOrLoad(market, symbol,
-                                () -> briefingService.generate(symbol, name, market, price, changeRate)))
-        );
+        // 테스트 단계: 캐시 사용하지 않고 항상 새로 생성
+        return ApiResponse.ok(briefingService.generate(symbol, name, market, price, changeRate));
     }
 }
