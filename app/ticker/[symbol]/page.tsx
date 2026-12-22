@@ -19,13 +19,9 @@ import { saveRecentView } from '@/app/lib/recentViews';
 import { createNotification } from '@/app/lib/notifications';
 import { createComment, fetchComments, type TickerComment } from '@/app/lib/comments';
 import PriceChart from '@/app/components/PriceChart';
-import { apiUrl } from '@/app/lib/apiBase';
 import { RefreshCw } from 'lucide-react';
 
 type BriefingData = { headline?: string; summary?: string; updatedAtKst?: string };
-
-const BRIEFING_FALLBACK_TTL_MS = 5 * 60 * 1000;
-const briefingFallbackCache = new Map<string, { data: BriefingData; at: number }>();
 
 type UiComment = {
   id: number | string;
@@ -234,38 +230,20 @@ export default function TickerDetailPage() {
         price: livePriceRef.current ?? ticker.price,
         changeRate: liveChangeRateRef.current ?? ticker.changeRate,
         ...(forceRefresh ? { refresh: '1' } : {}),
+        _ts: String(Date.now()),
       });
-      const q = params.toString();
-      const backendUrl = apiUrl(`/api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`);
-      const localUrl = `/local-api/briefings/${encodeURIComponent(ticker.symbol)}?${q}`;
+      const localUrl = `/local-api/briefings/${encodeURIComponent(ticker.symbol)}?${params.toString()}`;
 
       let data: BriefingData | null = null;
-      let backendStatus = 0;
       try {
-        const res = await fetch(backendUrl, { cache: 'no-store' });
-        backendStatus = res.status;
+        const res = await fetch(localUrl, { cache: 'no-store' });
         const json = await res.json().catch(() => null);
-        if (res.ok && json?.success && json.data) {
-          data = json.data;
+        const localData = (json?.data ?? null) as BriefingData | null;
+        if (res.ok && localData?.headline) {
+          data = localData;
         }
       } catch {
-        // backend unavailable
-      }
-
-      if (!data) {
-        const shouldFallback = backendStatus === 404 || backendStatus === 0 || backendStatus >= 500;
-        if (shouldFallback) {
-          try {
-            const res = await fetch(localUrl, { cache: 'no-store' });
-            const json = await res.json().catch(() => null);
-            const localData = (json?.data ?? null) as BriefingData | null;
-            if (res.ok && localData?.headline) {
-              data = localData;
-            }
-          } catch {
-            // ignore
-          }
-        }
+        // local briefing unavailable
       }
 
       if (data) {
@@ -282,10 +260,6 @@ export default function TickerDetailPage() {
 
   useEffect(() => {
     void loadBriefing(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ticker.symbol]);
-  useEffect(() => {
-    void loadBriefing(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticker.symbol]);
 
@@ -480,7 +454,6 @@ export default function TickerDetailPage() {
       </header>
 
       <main className="mx-auto max-w-5xl divide-y divide-slate-200 px-6 py-5">
-        {/* 종목 헤더 & AI 브리핑 (플랫 문서형) */}
         <section className="pb-6">
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div>
@@ -559,7 +532,6 @@ export default function TickerDetailPage() {
           </div>
         </section>
 
-        {/* 탭 네비게이션 + 본문 (카드 래퍼 제거) */}
         <section className="pt-1">
           <nav className="flex gap-6 overflow-x-auto border-b border-slate-200">
             {[
@@ -739,7 +711,7 @@ export default function TickerDetailPage() {
                     type="submit"
                     disabled={isAnswering}
                     className={`px-5 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50 ${
-                      postCategory === 'AI' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-slate-900 hover:bg-slate-800'
+                      postCategory === 'AI' ? 'bg-blue-600 hover:bg-slate-700' : 'bg-slate-900 hover:bg-slate-800'
                     }`}
                   >
                     {isAnswering ? '🧚 AI 분석 중...' : postCategory === 'AI' ? '질문하기' : '등록'}
