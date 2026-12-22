@@ -489,12 +489,12 @@ export default function TickerDetailPage() {
                 <span className="text-slate-300">·</span>
                 <span className="font-mono text-slate-500">{ticker.symbol}</span>
               </div>
-              <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">{ticker.name}</h1>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{ticker.name}</h1>
             </div>
 
             <div className="text-right">
               {displayPrice ? (
-                <div className="text-3xl font-bold tabular-nums text-slate-900">{displayPrice}</div>
+                <div className="text-2xl font-bold tabular-nums text-slate-900">{displayPrice}</div>
               ) : (
                 <div className="ml-auto h-9 w-36 animate-pulse bg-slate-200" />
               )}

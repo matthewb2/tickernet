@@ -4,7 +4,18 @@ const rawApiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:80
 const withProtocol = /^https?:\/\//i.test(rawApiBase)
   ? rawApiBase
   : `${/localhost|127\.0\.0\.1/.test(rawApiBase) ? 'http' : 'https'}://${rawApiBase}`;
-const API_BASE = withProtocol.replace(/\/$/, "");
+const normalized = (() => {
+  try {
+    const u = new URL(withProtocol);
+    if (!u.port && (u.hostname === "localhost" || u.hostname === "127.0.0.1")) {
+      u.port = "8070";
+    }
+    return u.origin;
+  } catch {
+    return withProtocol.replace(/\/$/, "");
+  }
+})();
+const API_BASE = normalized;
 
 const nextConfig: NextConfig = {
   async rewrites() {
