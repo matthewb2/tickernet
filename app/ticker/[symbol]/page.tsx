@@ -337,8 +337,8 @@ export default function TickerDetailPage() {
     setComments((prev) => [...prev, questionComment]);
     setQuestion('');
 
-    setTimeout(() => {
-      void (async () => {
+    void (async () => {
+      try {
         const compareNote =
           myReturn !== null
             ? ` 현재 입력하신 수익률(${formatReturnRate(myReturn)}, 1단계·미인증)은 홀더 평균(${formatReturnRate(
@@ -347,7 +347,31 @@ export default function TickerDetailPage() {
             : '';
 
         const changeText = displayChangeRate ?? ticker.changeRate ?? '변동률 확인 중';
-        const answer = `"${trimmed}"에 대한 1초 브리핑입니다. ${ticker.name}(${ticker.symbol})은 ${changeText} 흐름이며, ${aiHeadline} 요인이 관찰됩니다.${compareNote}`;
+        let answer = `"${trimmed}"에 대한 1초 브리핑입니다. ${ticker.name}(${ticker.symbol})은 ${changeText} 흐름이며, ${aiHeadline} 요인이 관찰됩니다.${compareNote}`;
+
+        try {
+          const res = await fetch(`/local-api/answers/${encodeURIComponent(ticker.symbol)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              question: trimmed,
+              name: ticker.name,
+              market: ticker.market,
+              price: livePriceRef.current ?? ticker.price,
+              changeRate: liveChangeRateRef.current ?? ticker.changeRate,
+              headline: aiHeadline,
+              myReturn,
+              avgHolderReturn: ticker.avgHolderReturn,
+            }),
+          });
+          const json = await res.json().catch(() => null);
+          const apiAnswer = json?.data?.answer;
+          if (res.ok && typeof apiAnswer === 'string' && apiAnswer.trim()) {
+            answer = apiAnswer.trim();
+          }
+        } catch {
+          // fallback to templated answer
+        }
 
         const savedAi =
           typeof questionComment.id === 'number'
@@ -357,7 +381,7 @@ export default function TickerDetailPage() {
                 content: answer,
                 parentId: questionComment.id,
                 role: 'AI',
-                authorName: 'TickerNet 🧚',
+                authorName: 'TickerNet 🧚 AI',
               })
             : null;
 
@@ -366,23 +390,24 @@ export default function TickerDetailPage() {
           : {
               id: `ai-${Date.now()}`,
               parentId: questionComment.id,
-              author: 'TickerNet 🧚',
+              author: 'TickerNet 🧚 AI',
               role: 'AI',
               returnRate: null,
               content: answer,
               createdAtLabel: '방금 전 (KST)',
             };
         setComments((prev) => [...prev, aiMsg]);
-        setIsAnswering(false);
 
         await createNotification({
           type: 'message',
-          title: '🧚 답변이 도착했습니다',
+          title: '🧚 AI 답변이 도착했습니다',
           body: `${ticker.name} 질문에 대한 답변: ${answer}`.slice(0, 120),
           targetUrl: `/ticker/${encodeURIComponent(ticker.symbol)}`,
         });
-      })();
-    }, 800);
+      } finally {
+        setIsAnswering(false);
+      }
+    })();
   };
 
   const handleReplySubmit = async (parent: UiComment) => {
@@ -714,7 +739,7 @@ export default function TickerDetailPage() {
                       postCategory === 'AI' ? 'bg-blue-600 hover:bg-slate-700' : 'bg-slate-900 hover:bg-slate-800'
                     }`}
                   >
-                    {isAnswering ? '🧚 AI 분석 중...' : postCategory === 'AI' ? '질문하기' : '등록'}
+                    {isAnswering ? '🧚 분석 중...' : postCategory === 'AI' ? '질문하기' : '등록'}
                   </button>
                 </form>
 

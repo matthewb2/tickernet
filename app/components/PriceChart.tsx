@@ -13,6 +13,9 @@ const PERIOD_OPTIONS: { value: Period; label: string }[] = [
   { value: 'year', label: '년' },
 ];
 
+const DEFAULT_VISIBLE_BARS = 60;
+const MIN_VISIBLE_BARS = 10;
+
 export default function PriceChart({
   symbol,
   market,
@@ -21,11 +24,19 @@ export default function PriceChart({
   market: string;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<any>(null);
+  const visibleBarsRef = useRef<number>(DEFAULT_VISIBLE_BARS);
   const [loading, setLoading] = useState(true);
   const [empty, setEmpty] = useState(false);
   const [candles, setCandles] = useState<CandlePoint[]>([]);
   const [chartType, setChartType] = useState<ChartType>('candle');
   const [period, setPeriod] = useState<Period>('day');
+  const [visibleBars, setVisibleBars] = useState<number>(DEFAULT_VISIBLE_BARS);
+
+  useEffect(() => {
+    visibleBarsRef.current = visibleBars;
+    applyVisibleRange();
+  }, [visibleBars, candles]);
 
   useEffect(() => {
     let disposed = false;
@@ -42,6 +53,7 @@ export default function PriceChart({
         if (disposed) return;
         setCandles(next);
         setEmpty(next.length === 0);
+        setVisibleBars(DEFAULT_VISIBLE_BARS);
       } catch {
         if (!disposed) {
           setCandles([]);
@@ -56,6 +68,19 @@ export default function PriceChart({
       disposed = true;
     };
   }, [symbol, market, period]);
+
+  function applyVisibleRange() {
+    const chart = chartRef.current;
+    const total = candles.length;
+    if (!chart || total === 0) return;
+    const count = Math.max(MIN_VISIBLE_BARS, Math.min(visibleBarsRef.current, total));
+    const last = total - 1;
+    // 오른쪽 최근 틱을 고정한 채 왼쪽 범위만 조절
+    chart.timeScale().setVisibleLogicalRange({
+      from: Math.max(-0.5, last - count + 1),
+      to: last + 1,
+    });
+  }
 
   useEffect(() => {
     if (!containerRef.current || candles.length === 0) return;
@@ -85,6 +110,7 @@ export default function PriceChart({
         height: 300,
         width: containerRef.current.clientWidth,
       });
+      chartRef.current = chart;
 
       if (chartType === 'candle') {
         const series = chart.addSeries(CandlestickSeries, {
@@ -106,7 +132,7 @@ export default function PriceChart({
         series.setData(candles.map((c) => ({ time: c.time, value: c.close })));
       }
 
-      chart.timeScale().fitContent();
+      applyVisibleRange();
 
       resizeObserver = new ResizeObserver(() => {
         if (!chart || !containerRef.current) return;
@@ -123,8 +149,17 @@ export default function PriceChart({
       if (chart) {
         try { chart.remove(); } catch { /* ignore */ }
       }
+      chartRef.current = null;
     };
   }, [candles, chartType]);
+
+  function zoomIn() {
+    setVisibleBars((prev) => Math.max(MIN_VISIBLE_BARS, Math.round(prev / 1.5)));
+  }
+
+  function zoomOut() {
+    setVisibleBars((prev) => Math.min(Math.max(candles.length, DEFAULT_VISIBLE_BARS), Math.round(prev * 1.5)));
+  }
 
   return (
     <div>
@@ -150,6 +185,27 @@ export default function PriceChart({
         </div>
 
         <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5">
+            <button
+              type="button"
+              onClick={zoomOut}
+              title="차트 축소 (데이터 수 증가)"
+              aria-label="차트 축소"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-base font-semibold text-slate-600 hover:bg-slate-100"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              onClick={zoomIn}
+              title="차트 확대 (데이터 수 감소)"
+              aria-label="차트 확대"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-base font-semibold text-slate-600 hover:bg-slate-100"
+            >
+              +
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setChartType('candle')}
