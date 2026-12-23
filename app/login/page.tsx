@@ -25,6 +25,12 @@ declare global {
   }
 }
 
+function maskClientId(id: string) {
+  if (!id) return "(empty)";
+  if (id.length <= 16) return id;
+  return `${id.slice(0, 10)}...${id.slice(-18)} (len=${id.length})`;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -32,8 +38,14 @@ export default function LoginPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
+  const [debugOrigin, setDebugOrigin] = useState("");
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
+  const googleInitializedRef = useRef<string>("");
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
+
+  useEffect(() => {
+    setDebugOrigin(window.location.origin);
+  }, []);
 
   async function handleLoginResponse(res: Response) {
     const json = await res.json();
@@ -96,21 +108,53 @@ export default function LoginPage() {
   useEffect(() => {
     if (!googleReady || !googleButtonRef.current || !window.google || !googleClientId) return;
 
-    googleButtonRef.current.innerHTML = "";
-    window.google.accounts.id.initialize({
-      client_id: googleClientId,
-      callback: (response) => {
-        void onGoogleCredential(response.credential);
-      },
+    const origin = window.location.origin;
+    console.info("[GoogleLoginDebug]", {
+      origin,
+      href: window.location.href,
+      googleReady,
+      hasGoogleObject: !!window.google,
+      clientId: googleClientId,
+      clientIdMasked: maskClientId(googleClientId),
     });
-    window.google.accounts.id.renderButton(googleButtonRef.current, {
-      theme: "outline",
-      size: "large",
-      shape: "pill",
-      text: "continue_with",
-      width: 384,
-      locale: "ko",
-    });
+
+    if (googleInitializedRef.current !== googleClientId) {
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: (response) => {
+          console.info("[GoogleLoginDebug] credential callback", {
+            origin: window.location.origin,
+            hasCredential: !!response?.credential,
+            credentialLength: response?.credential?.length ?? 0,
+          });
+          void onGoogleCredential(response.credential);
+        },
+      });
+      googleInitializedRef.current = googleClientId;
+      console.info("[GoogleLoginDebug] initialize() called");
+    }
+
+    const render = () => {
+      if (!googleButtonRef.current || !window.google) return;
+      const containerWidth = Math.floor(googleButtonRef.current.clientWidth || 384);
+      const width = Math.max(200, Math.min(384, containerWidth));
+      googleButtonRef.current.innerHTML = "";
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        theme: "outline",
+        size: "large",
+        shape: "pill",
+        text: "continue_with",
+        width,
+        locale: "ko",
+      });
+      console.info("[GoogleLoginDebug] renderButton()", { origin: window.location.origin, width, containerWidth });
+    };
+
+    render();
+
+    const ro = new ResizeObserver(() => render());
+    ro.observe(googleButtonRef.current);
+    return () => ro.disconnect();
   }, [googleReady, googleClientId]);
 
   return (
@@ -118,7 +162,13 @@ export default function LoginPage() {
       <Script
         src="https://accounts.google.com/gsi/client"
         strategy="afterInteractive"
-        onLoad={() => setGoogleReady(true)}
+        onLoad={() => {
+          console.info("[GoogleLoginDebug] GSI script loaded", { origin: window.location.origin });
+          setGoogleReady(true);
+        }}
+        onError={(e) => {
+          console.error("[GoogleLoginDebug] GSI script load error", e);
+        }}
       />
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="mb-6 text-center">
@@ -132,7 +182,7 @@ export default function LoginPage() {
         <div className="space-y-4">
           <div className="flex justify-center">
             {googleClientId ? (
-              <div ref={googleButtonRef} className="min-h-[44px]" />
+              <div ref={googleButtonRef} className="min-h-[44px] w-full max-w-[384px]" />
             ) : (
               <div className="w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                 Google 로그인을 사용하려면 <code>NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> 환경변수를 설정하세요.
@@ -188,6 +238,14 @@ export default function LoginPage() {
           <Link href="/" className="text-sm text-slate-500 hover:text-slate-700 hover:underline">
             메인으로 돌아가기
           </Link>
+        </div>
+
+        <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+          <div className="mb-1 font-semibold text-slate-700">Google 로그인 디버그</div>
+          <div>origin: <code className="break-all">{debugOrigin || "(loading)"}</code></div>
+          <div>clientId: <code className="break-all">{maskClientId(googleClientId)}</code></div>
+          <div>google script ready: <code>{String(googleReady)}</code></div>
+          <div className="mt-1 text-slate-500">브라우저 콘솔의 <code>[GoogleLoginDebug]</code> 로그도 확인하세요.</div>
         </div>
       </div>
     </main>

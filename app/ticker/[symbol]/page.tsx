@@ -148,6 +148,7 @@ export default function TickerDetailPage() {
   const [activeTab, setActiveTab] = useState<'chart' | 'returns' | 'discussion'>('chart');
 
   const [livePrice, setLivePrice] = useState<string | null>(null);
+  const [livePriceRaw, setLivePriceRaw] = useState<number | null>(null);
   const [livePriceKrw, setLivePriceKrw] = useState<string | null>(null);
   const [liveChangeRate, setLiveChangeRate] = useState<string | null>(null);
   const [liveIsPositive, setLiveIsPositive] = useState<boolean | null>(null);
@@ -181,6 +182,8 @@ export default function TickerDetailPage() {
       if (p) {
         setLivePrice(p);
         livePriceRef.current = p;
+        const raw = Number(q.price);
+        if (Number.isFinite(raw)) setLivePriceRaw(raw);
       }
       if (krw) setLivePriceKrw(krw);
       if (c) {
@@ -592,7 +595,7 @@ export default function TickerDetailPage() {
                   </div>
                   <span className="text-sm font-medium text-slate-500">{ticker.market}</span>
                 </div>
-                <PriceChart symbol={ticker.symbol} market={ticker.market} />
+                <PriceChart symbol={ticker.symbol} market={ticker.market} livePrice={livePriceRaw} />
               </div>
             )}
 

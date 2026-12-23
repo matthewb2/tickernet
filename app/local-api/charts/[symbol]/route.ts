@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
 
-type CandlePoint = { time: string; open: number; high: number; low: number; close: number };
+type CandlePoint = { time: string; open: number; high: number; low: number; close: number; volume?: number };
 type Period = 'day' | 'week' | 'month' | 'year';
 
 function toIsoDate(ts: number) {
@@ -49,6 +49,8 @@ async function fetchYahoo(symbol: string, market: string, period: Period): Promi
   const lows: Array<number | null> = quote.low ?? [];
   const closes: Array<number | null> = quote.close ?? [];
 
+  const volumes: Array<number | null> = quote.volume ?? [];
+
   const out: CandlePoint[] = [];
   for (let i = 0; i < timestamps.length; i++) {
     const close = closes[i];
@@ -56,12 +58,14 @@ async function fetchYahoo(symbol: string, market: string, period: Period): Promi
     const open = opens[i];
     const high = highs[i];
     const low = lows[i];
+    const volume = volumes[i];
     out.push({
       time: toIsoDate(timestamps[i]),
       open: Number.isFinite(open as number) ? Number(open) : Number(close),
       high: Number.isFinite(high as number) ? Number(high) : Number(close),
       low: Number.isFinite(low as number) ? Number(low) : Number(close),
       close: Number(close),
+      volume: Number.isFinite(volume as number) ? Number(volume) : undefined,
     });
   }
   return dedupeAndSort(out);
@@ -99,6 +103,29 @@ async function fetchCoinGecko(symbol: string, period: Period): Promise<CandlePoi
     if (![open, high, low, close].every((v) => Number.isFinite(v))) continue;
     out.push({ time: toIsoDate(ts), open, high, low, close });
   }
+
+  // volume (best-effort)
+  try {
+    const vRes = await fetch(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=usd&days=${days}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (vRes.ok) {
+      const vJson = await vRes.json();
+      const vols: Array<[number, number]> = Array.isArray(vJson?.total_volumes) ? vJson.total_volumes : [];
+      const volMap = new Map<string, number>();
+      for (const [ts, v] of vols) {
+        if (Number.isFinite(v)) volMap.set(toIsoDate(ts), v);
+      }
+      for (const c of out) {
+        const v = volMap.get(c.time);
+        if (typeof v === 'number') c.volume = v;
+      }
+    }
+  } catch {
+    // ignore volume errors
+  }
+
   return dedupeAndSort(out);
 }
 
