@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 type CandlePoint = { time: string; open: number; high: number; low: number; close: number; volume?: number };
 type Period = 'day' | 'week' | 'month' | 'year';
@@ -150,7 +151,7 @@ export async function GET(
         candles,
         points: candles.map((c) => ({ time: c.time, value: c.close })),
       },
-    });
+    }, { headers: { 'Cache-Control': 'no-store, max-age=0', Pragma: 'no-cache', Expires: '0' } });
   } catch (e: any) {
     return NextResponse.json({ success: false, error: { message: e?.message ?? 'chart error' } }, { status: 500 });
   }

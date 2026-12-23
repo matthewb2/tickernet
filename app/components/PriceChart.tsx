@@ -322,7 +322,14 @@ export default function PriceChart({
         </div>
       </div>
 
-
+      {chartType === 'candle' && (
+        <div className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-amber-500" />MA5</span>
+          <span className="inline-flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />MA20</span>
+          <span className="inline-flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-violet-500" />MA60</span>
+          <span className="inline-flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-slate-300" />거래량</span>
+        </div>
+      )}
 
       <div className="relative">
         {loading && (

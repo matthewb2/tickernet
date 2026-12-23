@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const NO_STORE = { 'Cache-Control': 'no-store, max-age=0', Pragma: 'no-cache', Expires: '0' };
+
 function toYahooSymbol(symbol: string, market: string) {
   const s = symbol.trim().toUpperCase();
   const m = market.trim().toUpperCase();
@@ -128,7 +133,7 @@ export async function GET(
       : await fetchFromYahoo(symbol, market);
 
     if (!latest) {
-      return NextResponse.json({ success: false, data: null, error: { code: 'NO_PRICE', message: 'No price data' } }, { status: 404 });
+      return NextResponse.json({ success: false, data: null, error: { code: 'NO_PRICE', message: 'No price data' } }, { status: 404, headers: NO_STORE });
     }
 
     return NextResponse.json({
@@ -140,9 +145,9 @@ export async function GET(
         connected: false,
         latest,
       },
-    });
+    }, { headers: NO_STORE });
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Quote fetch failed';
-    return NextResponse.json({ success: false, data: null, error: { code: 'QUOTE_FETCH_ERROR', message } }, { status: 500 });
+    return NextResponse.json({ success: false, data: null, error: { code: 'QUOTE_FETCH_ERROR', message } }, { status: 500, headers: NO_STORE });
   }
 }

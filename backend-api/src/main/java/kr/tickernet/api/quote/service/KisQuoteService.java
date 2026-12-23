@@ -25,12 +25,15 @@ public class KisQuoteService {
 
     private static final Logger log = LoggerFactory.getLogger(KisQuoteService.class);
 
+    private static final long SNAPSHOT_TTL_MS = 60_000L;
+
     private final KisProperties properties;
     private final KisAuthService authService;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
     private final ConcurrentHashMap<String, QuoteDtos.QuoteMessage> latestByKey = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Long> snapshotFetchedAt = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, SessionEntry> sessionsByTrId = new ConcurrentHashMap<>();
 
     public KisQuoteService(KisProperties properties, KisAuthService authService, ObjectMapper objectMapper) {
@@ -79,10 +82,19 @@ public class KisQuoteService {
         boolean subscribed = session != null && session.subscribedKeys.contains(lookupKey);
 
         QuoteDtos.QuoteMessage latest = latestByKey.get(lookupKey);
-        if (latest == null) {
-            latest = fetchYahooSnapshot(normalizedSymbol, normalizedMarket);
-            if (latest != null) {
-                latestByKey.put(lookupKey, latest);
+        boolean isSnapshot = latest != null && isSnapshotTrId(latest.trId());
+        long fetchedAt = snapshotFetchedAt.getOrDefault(lookupKey, 0L);
+        if (latest == null || (isSnapshot && System.currentTimeMillis() - fetchedAt > SNAPSHOT_TTL_MS)) {
+            QuoteDtos.QuoteMessage fresh = "CRYPTO".equals(normalizedMarket)
+                    ? fetchCoinGeckoSnapshot(normalizedSymbol, normalizedMarket)
+                    : fetchYahooSnapshot(normalizedSymbol, normalizedMarket);
+            if (fresh != null) {
+                latest = fresh;
+                latestByKey.put(lookupKey, fresh);
+                snapshotFetchedAt.put(lookupKey, System.currentTimeMillis());
+            } else if (latest != null) {
+                // 재조회 실패 시 마지막 스냅샷 유지하되 TTL 갱신으로 매 요청마다 재시도하지 않음
+                snapshotFetchedAt.put(lookupKey, System.currentTimeMillis());
             }
         }
 
@@ -261,6 +273,10 @@ public class KisQuoteService {
                 session.connected.set(false);
             }
         }
+    }
+
+    private static boolean isSnapshotTrId(String trId) {
+        return "YAHOO".equals(trId) || "COINGECKO".equals(trId);
     }
 
     private QuoteDtos.QuoteMessage fetchYahooSnapshot(String symbol, String market) {
@@ -524,6 +540,8 @@ public class KisQuoteService {
         latestByKey.put(key("DOMESTIC", symbol), quote);
         // 편의상 KOSPI/KOSDAQ 키로도 조회 가능하게 별도 market 없이도 조회되도록 저장
         latestByKey.put(key("", symbol), quote);
+        snapshotFetchedAt.remove(key("DOMESTIC", symbol));
+        snapshotFetchedAt.remove(key("", symbol));
 
         String line = "[KIS QUOTE][DOMESTIC] symbol=" + symbol + " price=" + price + " changeRate=" + changeRate + " sign=" + sign + " volume=" + volume + " time=" + time;
         System.out.println(line);
@@ -556,6 +574,7 @@ public class KisQuoteService {
                 raw
         );
         latestByKey.put(key("US", symbol), quote);
+        snapshotFetchedAt.remove(key("US", symbol));
 
         String line = "[KIS QUOTE][US] symbol=" + symbol + " price=" + price + " changeRate=" + changeRate + " sign=" + sign + " volume=" + volume + " time=" + time;
         System.out.println(line);
