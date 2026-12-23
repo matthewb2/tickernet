@@ -490,7 +490,7 @@ export default function TickerDetailPage() {
                 <span className="text-slate-300">·</span>
                 <span className="font-mono text-slate-500">{ticker.symbol}</span>
               </div>
-              <h1 className="mt-1 truncate text-2xl font-bold tracking-tight text-slate-900">{ticker.name}</h1>
+              <h1 className="mt-1 break-words text-2xl font-bold leading-tight tracking-tight text-slate-900 [overflow-wrap:anywhere]">{ticker.name}</h1>
             </div>
 
             <div className="shrink-0 text-right">
@@ -506,7 +506,7 @@ export default function TickerDetailPage() {
                 </div>
               )}
 
-              <div className="mt-1 flex items-center justify-end gap-2 text-sm">
+              <div className="mt-1 flex flex-col items-end gap-0.5 text-sm">
                 {displayChangeRate ? (
                   <span
                     className={`font-bold tabular-nums ${
@@ -519,7 +519,7 @@ export default function TickerDetailPage() {
                   <span className="h-4 w-16 animate-pulse bg-slate-200" />
                 )}
                 {livePriceTime && (
-                  <span className="text-slate-400">{livePriceTime} 기준</span>
+                  <span className="text-xs tabular-nums text-slate-400">{livePriceTime} 기준</span>
                 )}
               </div>
             </div>

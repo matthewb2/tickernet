@@ -1,3 +1,7 @@
+// 실험 단계: 백엔드(/api/quotes/*) 호출 비활성화
+// - 국내/미국 주식: Yahoo Finance (/local-api/quotes/[symbol] 서버 프록시)
+// - 암호화폐: CoinGecko 직접 호출
+
 export type QuoteMessage = {
   symbol: string;
   market: string;
@@ -112,13 +116,9 @@ async function fetchCoinGeckoDirect(symbol: string): Promise<QuoteStatus | null>
   }
 }
 
-export async function subscribeQuote(symbol: string, market: string): Promise<QuoteStatus | null> {
-  const local = await fetchJson<QuoteStatus>('/local-api/quotes/subscribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ symbol, market }),
-  });
-  return local?.data ?? null;
+export async function subscribeQuote(_symbol: string, _market: string): Promise<QuoteStatus | null> {
+  // KIS WebSocket 구독은 백엔드 연동 시점까지 비활성화
+  return null;
 }
 
 export async function fetchQuoteStatus(symbol: string, market: string): Promise<QuoteStatus | null> {
@@ -129,9 +129,10 @@ export async function fetchQuoteStatus(symbol: string, market: string): Promise<
     if (direct?.latest) return direct;
   }
 
+  // 국내/미국 주식: Yahoo Finance 조회 (서버 프록시)
   const qs = `?market=${encodeURIComponent(normalizedMarket)}&_ts=${Date.now()}`;
-  const local = await fetchJson<QuoteStatus>(`/local-api/quotes/${encodeURIComponent(symbol)}${qs}`);
-  return local?.data ?? null;
+  const yahoo = await fetchJson<QuoteStatus>(`/local-api/quotes/${encodeURIComponent(symbol)}${qs}`);
+  return yahoo?.data ?? null;
 }
 
 export function formatPrice(price: string | null | undefined, market: string): string | null {

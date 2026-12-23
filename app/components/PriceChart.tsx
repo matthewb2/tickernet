@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type CandlePoint = { time: string; open: number; high: number; low: number; close: number; volume?: number };
 type ChartType = 'candle' | 'area';
@@ -38,6 +38,7 @@ export default function PriceChart({
   market: string;
   livePrice?: number | null;
 }) {
+  void livePrice;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<any>(null);
   const visibleBarsRef = useRef<number>(DEFAULT_VISIBLE_BARS);
@@ -48,26 +49,10 @@ export default function PriceChart({
   const [period, setPeriod] = useState<Period>('day');
   const [visibleBars, setVisibleBars] = useState<number>(DEFAULT_VISIBLE_BARS);
 
-  // 현재가와 차트 마지막 캔들 종가를 맞춤 (오른쪽 최신 틱 불일치 방지)
-  const displayCandles = useMemo(() => {
-    if (candles.length === 0) return candles;
-    if (livePrice == null || !Number.isFinite(livePrice)) return candles;
-    const last = candles[candles.length - 1];
-    if (last.close === livePrice) return candles;
-    const next = candles.slice();
-    next[next.length - 1] = {
-      ...last,
-      close: livePrice,
-      high: Math.max(last.high, livePrice),
-      low: Math.min(last.low, livePrice),
-    };
-    return next;
-  }, [candles, livePrice]);
-
   useEffect(() => {
     visibleBarsRef.current = visibleBars;
     applyVisibleRange();
-  }, [visibleBars, displayCandles]);
+  }, [visibleBars, candles]);
 
   useEffect(() => {
     let disposed = false;
@@ -102,19 +87,22 @@ export default function PriceChart({
 
   function applyVisibleRange() {
     const chart = chartRef.current;
-    const total = displayCandles.length;
+    const total = candles.length;
     if (!chart || total === 0) return;
     const count = Math.max(MIN_VISIBLE_BARS, Math.min(visibleBarsRef.current, total));
     const last = total - 1;
-    // 오른쪽 최근 틱을 고정한 채 왼쪽 범위만 조절
-    chart.timeScale().setVisibleLogicalRange({
-      from: Math.max(-0.5, last - count + 1),
-      to: last + 1,
+
+    requestAnimationFrame(() => {
+      if (!chartRef.current) return;
+      chartRef.current.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, last - count + 1),
+        to: last,
+      });
+      chartRef.current.timeScale().scrollToPosition(0, false);
     });
   }
-
   useEffect(() => {
-    if (!containerRef.current || displayCandles.length === 0) return;
+    if (!containerRef.current || candles.length === 0) return;
 
     let chart: any = null;
     let resizeObserver: ResizeObserver | null = null;
@@ -143,7 +131,7 @@ export default function PriceChart({
       });
       chartRef.current = chart;
 
-      const hasVolume = displayCandles.some((c) => typeof c.volume === 'number' && Number.isFinite(c.volume));
+      const hasVolume = candles.some((c) => typeof c.volume === 'number' && Number.isFinite(c.volume));
 
       if (chartType === 'candle') {
         const series = chart.addSeries(CandlestickSeries, {
@@ -154,7 +142,7 @@ export default function PriceChart({
           wickUpColor: '#ef4444',
           wickDownColor: '#3b82f6',
         });
-        series.setData(displayCandles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
+        series.setData(candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
 
         // 거래량 (하단)
         if (hasVolume) {
@@ -169,7 +157,7 @@ export default function PriceChart({
             scaleMargins: { top: 0.05, bottom: 0.25 },
           });
           volumeSeries.setData(
-            displayCandles.map((c) => ({
+            candles.map((c) => ({
               time: c.time,
               value: typeof c.volume === 'number' ? c.volume : 0,
               color: c.close >= c.open ? 'rgba(239,68,68,0.45)' : 'rgba(59,130,246,0.45)',
@@ -188,7 +176,7 @@ export default function PriceChart({
           { period: 60, color: '#8b5cf6' },
         ];
         for (const ma of maConfigs) {
-          const data = calcSMA(displayCandles, ma.period);
+          const data = calcSMA(candles, ma.period);
           if (data.length === 0) continue;
           const line = chart.addSeries(LineSeries, {
             color: ma.color,
@@ -206,7 +194,7 @@ export default function PriceChart({
           bottomColor: 'rgba(37, 99, 235, 0.02)',
           lineWidth: 2,
         });
-        series.setData(displayCandles.map((c) => ({ time: c.time, value: c.close })));
+        series.setData(candles.map((c) => ({ time: c.time, value: c.close })));
         series.priceScale().applyOptions({
           scaleMargins: { top: 0.05, bottom: 0.05 },
         });
@@ -231,14 +219,14 @@ export default function PriceChart({
       }
       chartRef.current = null;
     };
-  }, [displayCandles, chartType]);
+  }, [candles, chartType]);
 
   function zoomIn() {
     setVisibleBars((prev) => Math.max(MIN_VISIBLE_BARS, Math.round(prev / 1.5)));
   }
 
   function zoomOut() {
-    setVisibleBars((prev) => Math.min(Math.max(displayCandles.length, DEFAULT_VISIBLE_BARS), Math.round(prev * 1.5)));
+    setVisibleBars((prev) => Math.min(Math.max(candles.length, DEFAULT_VISIBLE_BARS), Math.round(prev * 1.5)));
   }
 
   return (
