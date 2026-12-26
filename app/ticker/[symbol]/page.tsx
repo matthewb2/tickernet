@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { TICKER_DATA, TICKER_CATALOG, formatReturnRate, type TickerItem } from '@/data/tickers';
 import AuthButton from '@/app/components/AuthButton';
 import NotificationBell from '@/app/components/NotificationBell';
@@ -66,6 +66,7 @@ function formatCommentTime(iso: string | null) {
 
 export default function TickerDetailPage() {
   const params = useParams<{ symbol: string }>();
+  const router = useRouter();
   const symbolParam = decodeURIComponent(params.symbol ?? '');
 
   const ticker: TickerItem = (() => {
@@ -146,6 +147,33 @@ export default function TickerDetailPage() {
   const [isAnswering, setIsAnswering] = useState(false);
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
   const [activeTab, setActiveTab] = useState<'chart' | 'returns' | 'discussion'>('chart');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const suggestions = (() => {
+    const keyword = searchQuery.trim().toLowerCase();
+    if (!keyword) return [];
+    return TICKER_CATALOG.filter(
+      (item) =>
+        item.name.toLowerCase().includes(keyword) ||
+        item.symbol.toLowerCase().includes(keyword)
+    ).slice(0, 8);
+  })();
+
+  const handleSearch = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const keyword = searchQuery.trim().toLowerCase();
+    if (!keyword) return;
+    const exact = TICKER_CATALOG.find(
+      (item) => item.name.toLowerCase() === keyword || item.symbol.toLowerCase() === keyword
+    );
+    const match = exact ?? suggestions[0];
+    if (match) {
+      setShowSuggestions(false);
+      setSearchQuery('');
+      router.push(`/ticker/${encodeURIComponent(match.symbol)}`);
+    }
+  };
 
   const [livePrice, setLivePrice] = useState<string | null>(null);
   const [livePriceRaw, setLivePriceRaw] = useState<number | null>(null);
@@ -155,6 +183,9 @@ export default function TickerDetailPage() {
   const [livePriceTime, setLivePriceTime] = useState<string | null>(null);
   const livePriceRef = useRef<string | null>(null);
   const liveChangeRateRef = useRef<string | null>(null);
+  const [quoteLoaded, setQuoteLoaded] = useState(false);
+  const quoteLoadedRef = useRef(false);
+  const briefingFetchedRef = useRef<string | null>(null);
 
   const [aiHeadline, setAiHeadline] = useState(ticker.aiHeadline);
   const [aiSummary, setAiSummary] = useState(ticker.aiSummary);
@@ -163,6 +194,8 @@ export default function TickerDetailPage() {
 
   useEffect(() => {
     let cancelled = false;
+    quoteLoadedRef.current = false;
+    setQuoteLoaded(false);
 
     const apply = (
       q: {
@@ -192,12 +225,23 @@ export default function TickerDetailPage() {
       }
       if (pos !== null) setLiveIsPositive(pos);
       if (t) setLivePriceTime(t);
+
+      if (!quoteLoadedRef.current) {
+        quoteLoadedRef.current = true;
+        setQuoteLoaded(true);
+      }
     };
 
     async function load() {
       const status = ticker.market === 'CRYPTO' ? null : await subscribeQuote(ticker.symbol, ticker.market);
       const latest = status?.latest ?? (await fetchQuoteStatus(ticker.symbol, ticker.market))?.latest ?? null;
       apply(latest);
+
+      // 시세가 아직 없는 종목/장외 시간 대비 안전장치
+      if (!cancelled && !quoteLoadedRef.current) {
+        const fallback = await fetchQuoteStatus(ticker.symbol, ticker.market);
+        apply(fallback?.latest ?? null);
+      }
     }
 
     load();
@@ -206,9 +250,18 @@ export default function TickerDetailPage() {
       apply(status?.latest ?? null);
     }, 5000);
 
+    // latest가 끝내 null인 케이스(장외/미연동)에서 브리핑 무한 대기 방지
+    const timeout = setTimeout(() => {
+      if (!cancelled && !quoteLoadedRef.current) {
+        quoteLoadedRef.current = true;
+        setQuoteLoaded(true);
+      }
+    }, 3000);
+
     return () => {
       cancelled = true;
       clearInterval(timer);
+      clearTimeout(timeout);
     };
   }, [ticker.symbol, ticker.market]);
 
@@ -262,9 +315,16 @@ export default function TickerDetailPage() {
   };
 
   useEffect(() => {
+    briefingFetchedRef.current = null;
+  }, [ticker.symbol]);
+
+  useEffect(() => {
+    if (!quoteLoaded) return;
+    if (briefingFetchedRef.current === ticker.symbol) return;
+    briefingFetchedRef.current = ticker.symbol;
     void loadBriefing(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ticker.symbol]);
+  }, [quoteLoaded]);
 
   const handleSaveMyReturn = (e: React.FormEvent) => {
     e.preventDefault();
@@ -466,15 +526,69 @@ export default function TickerDetailPage() {
   return (
     <div className="min-h-screen bg-white text-slate-900">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3">
-          <Link href="/" className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900" aria-label="메인으로 이동">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
+          <Link href="/" className="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
             <img src="/favicon.svg" alt="TickerNet" className="h-8 w-8 sm:hidden" />
             <span className="hidden sm:inline">
               TickerNet <span className="text-blue-600">티커넷</span>
             </span>
           </Link>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-slate-500 sm:inline">TickerNet 상세 분석</span>
+
+          <form onSubmit={handleSearch} className="relative min-w-0 flex-1">
+            <div className="flex gap-2">
+              <div className="relative min-w-0 flex-1">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setShowSuggestions(true);
+                  }}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => {
+                    setTimeout(() => setShowSuggestions(false), 150);
+                  }}
+                  placeholder="종목명·티커 검색"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+                />
+
+                {showSuggestions && suggestions.length > 0 && (
+                  <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                    {suggestions.map((item) => (
+                      <button
+                        key={`${item.market}-${item.symbol}`}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setSearchQuery(item.name);
+                          setShowSuggestions(false);
+                          router.push(`/ticker/${encodeURIComponent(item.symbol)}`);
+                        }}
+                        className="flex w-full items-center justify-between px-4 py-3 text-left text-sm hover:bg-slate-50"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-medium text-slate-900">{item.name}</span>
+                          <span className="shrink-0 text-slate-400">{item.symbol}</span>
+                        </div>
+                        <span className="ml-2 shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                          {item.market}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                className="shrink-0 rounded-xl bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 sm:px-4"
+              >
+                검색
+              </button>
+            </div>
+          </form>
+
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <NotificationBell />
             <AuthButton />
           </div>
