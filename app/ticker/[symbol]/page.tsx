@@ -19,6 +19,7 @@ import { saveRecentView } from '@/app/lib/recentViews';
 import { createNotification } from '@/app/lib/notifications';
 import { createComment, fetchComments, type TickerComment } from '@/app/lib/comments';
 import PriceChart from '@/app/components/PriceChart';
+import StockAnalysisPanel from '@/app/components/StockAnalysisPanel';
 import { RefreshCw } from 'lucide-react';
 
 type BriefingData = { headline?: string; summary?: string; updatedAtKst?: string };
@@ -146,7 +147,7 @@ export default function TickerDetailPage() {
   const [replyTargetId, setReplyTargetId] = useState<number | string | null>(null);
   const [isAnswering, setIsAnswering] = useState(false);
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chart' | 'returns' | 'discussion'>('chart');
+  const [activeTab, setActiveTab] = useState<'chart' | 'returns' | 'discussion' | 'finance'>('chart');
   const [searchQuery, setSearchQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
@@ -680,13 +681,14 @@ export default function TickerDetailPage() {
               { key: 'chart', label: '가격 차트' },
               { key: 'returns', label: '수익률 분포' },
               { key: 'discussion', label: `종목 토론 (${comments.filter((c) => !c.parentId).length})` },
+              { key: 'finance', label: '종목분석' },
             ].map((tab) => {
               const active = activeTab === tab.key;
               return (
                 <button
                   key={tab.key}
                   type="button"
-                  onClick={() => setActiveTab(tab.key as 'chart' | 'returns' | 'discussion')}
+                  onClick={() => setActiveTab(tab.key as 'chart' | 'returns' | 'discussion' | 'finance')}
                   className={`whitespace-nowrap border-b-2 py-3 text-[15px] font-semibold transition ${
                     active
                       ? 'border-blue-600 text-blue-700'
@@ -964,6 +966,8 @@ export default function TickerDetailPage() {
                 </div>
               </div>
             )}
+
+            {activeTab === 'finance' && <StockAnalysisPanel symbol={ticker.symbol} market={ticker.market} />}
           </div>
         </section>
       </main>
